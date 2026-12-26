@@ -2111,6 +2111,16 @@ for call, kind, size in (("      m_cmd->cmdDispatch(x, y, z);\n", "C", "x, y, z"
         "      const uint32_t hpT = hpTraceBegin(m_device.ptr(), m_cmd->hpExec(), '" + kind + "', " + size + ");\n" + call +
         "      hpTraceEnd(m_device.ptr(), m_cmd->hpExec(), hpT, m_state.cp.shaders.cs != nullptr ? m_state.cp.shaders.cs->debugName() : std::string(), std::string(), 0);\n")
 
+# ---- A black screen: which step is the first black one? (hp_look.cpp) ---
+shutil.copy2(here / "hp_look.h", args.output / "src/d3d11/hp_look.h")
+IM = "src/d3d11/d3d11_context_imm.cpp"
+replace(IM, '#include "d3d11_context_imm.h"\n', '#include "d3d11_context_imm.h"\n#include "hp_look.h"\n')
+for args_ in ("          UINT                              NumViews,\n"
+              "          ID3D11RenderTargetView* const*    ppRenderTargetViews,\n"
+              "          ID3D11DepthStencilView*           pDepthStencilView) {\n",
+              "    const UINT*                             pUAVInitialCounts) {\n"):
+    replace(IM, args_ + "    if (int m = hp_rp_mode())", args_ + "    if (unlikely(hp_look_on)) hp_look_step(this);\n    if (int m = hp_rp_mode())")
+
 (args.output / "version.h").write_text('#define DXVK_VERSION "native-1.9.2b-re2-android"\n')
 (args.output / "PINNED_REVISION").write_text(PIN + "\n")
 (args.output / "PREPARE_SHA256").write_text(hashlib.sha256(pathlib.Path(__file__).read_bytes()).hexdigest() + "\n")

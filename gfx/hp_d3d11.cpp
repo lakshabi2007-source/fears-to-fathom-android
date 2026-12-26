@@ -730,16 +730,28 @@ static void pace_frame_if_capped() {
 extern "C" uint64_t hp_native_present_count(void) {
     return (uint64_t)__atomic_load_n(&g_frame, __ATOMIC_RELAXED);
 }
+extern "C" void hp_look_black(ID3D11DeviceContext* c, unsigned long n, int black);   // gfx/dxvk/hp_look.cpp
 /* Is there a picture at all? Every 300th one is looked at in 32 places before it is shown. With a black screen the log then says
  * whether the game drew black or the picture got lost behind it (Mali-G720, 0.2.8). */
 static void look_at_picture(void* self, unsigned long n) {
     static ID3D11Texture2D* seen = nullptr;
     static bool asked = false, off = false;
-    static int told = 0;
+    static int told = 0, dark = 0, steps = -1;
     enum { W = 8, H = 4 };
     const unsigned at = n % 300;
-    if (off || told >= 40 || (at != 150 && at != 155)) return;
+    if (steps < 0) { const char* e = getenv("W64_LOOK_STEPS"); steps = e && atoi(e) != 0; }
     auto* sc = static_cast<IDXGISwapChain*>(self);
+    if (steps) {
+        ID3D11Device* d = nullptr;
+        if (SUCCEEDED(sc->GetDevice(__uuidof(ID3D11Device), reinterpret_cast<void**>(&d)))) {
+            ID3D11DeviceContext* c = nullptr;
+            d->GetImmediateContext(&c);
+            hp_look_black(c, n, dark);
+            c->Release(); d->Release();
+        }
+        dark = 0;
+    }
+    if (off || told >= 40 || (at != 150 && at != 155)) return;
     ID3D11Texture2D* back = nullptr;
     ID3D11Device* dev = nullptr;
     ID3D11DeviceContext* ctx = nullptr;
@@ -776,6 +788,7 @@ static void look_at_picture(void* self, unsigned long n) {
             }
             ctx->Unmap(seen, 0);
             told++;
+            dark = black >= W * H - 3;
             w64_log("[picture] %lu: %u of %u places black, brightest %u, middle %u of 255", n, black, unsigned(W * H), most, sum / (W * H));
         }
         asked = false;

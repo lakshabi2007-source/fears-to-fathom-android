@@ -1,6 +1,7 @@
 # Changelog
 
 ## v0.3.0
+- Mali, still black in 0.2.9 (only texts are seen): when the picture is black, the log now says which drawing step turned black and whether its textures, shapes and numbers arrived (gfx/dxvk/hp_look.cpp). Shaders are no longer made in the background there, so nothing is left out.
 - A new look for the touch buttons: clear glass in black metal, with sharp white pictures that glow green (claw cuts, flying arrows); TRANSFORM is a dial with DNA.
 - A CUSTOMIZE button (a pencil at the top): style, size, visibility, moving the buttons and choosing what each one presses. Holding the star still works too.
 - 15 styles for the touch buttons, chosen inside the game (CUSTOMIZE, then STYLE): GALVAN, Glass, Xbox 360, PS4, Switch, RGB Pro, Purple Pro, Neon, Flat, Gold, Fire, Crystal, Shadow, Comic, Clear. The console styles show the button's letter or shape, also on the whole gamepad.

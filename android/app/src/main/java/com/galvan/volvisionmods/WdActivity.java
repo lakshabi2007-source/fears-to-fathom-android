@@ -401,6 +401,10 @@ public class WdActivity extends SDLActivity {
         String gpu = Gpu.name(this);
         int mali = Gpu.mali(gpu);
         nativeSetenv("W64_GPU_KIND", (mali == Gpu.NOT_MALI ? "not a Mali" : mali == Gpu.WEAK ? "small Mali" : mali == Gpu.MID ? "middle Mali" : "large Mali") + " (" + gpu + ")");
+        if (mali != Gpu.NOT_MALI) {
+            nativeSetenv("W64_LOOK_STEPS", "1");              /* a black picture: the log tells which step turned black (hp_look.cpp) */
+            nativeSetenv("DXVK_ASYNC", "0");                  /* no step is left out while its program is still being made */
+        }
         writeEngineIni(new File(getArguments()[1]), preset, "540".equals(resMode), fpsCap, mali, fg != null);
         String args = "-dx11 -nosplash -nomoviestartup";
         nativeSetenv("W64_ARGS", args);
