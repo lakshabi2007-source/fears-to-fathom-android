@@ -248,30 +248,57 @@ public class PadView extends View {
         cv.drawRoundRect(ix + a * is, iy + b * is, ix + c * is, iy + d * is, q * is, q * is, fill);
     }
 
+    private int hole;                                            // the eyes and lines in a picture
+    /** an arm or a leg: thicker at one end */
+    private void limb(Canvas cv, float x0, float y0, float r0, float x1, float y1, float r1) {
+        float dx = x1 - x0, dy = y1 - y0, m = (float) Math.hypot(dx, dy), nx = -dy / m, ny = dx / m;
+        dot(cv, x0, y0, r0); dot(cv, x1, y1, r1);
+        fillPoly(cv, x0 + nx * r0, y0 + ny * r0, x1 + nx * r1, y1 + ny * r1, x1 - nx * r1, y1 - ny * r1, x0 - nx * r0, y0 - ny * r0);
+    }
+    /** our own hero's head, looking right: a helmet with a crest of three points and a slit to see through */
+    private void head(Canvas cv, float x, float y, float r) {
+        dot(cv, x, y, r);
+        fillPoly(cv, x + r * 0.95f, y - r * 0.1f, x + r * 0.8f, y + r * 0.95f, x + r * 0.1f, y + r * 1.02f);
+        fillPoly(cv, x + r * 0.5f, y - r * 0.86f, x - r * 1.5f, y - r * 1.9f, x - r * 0.7f, y - r * 0.6f);
+        fillPoly(cv, x - r * 0.4f, y - r * 0.9f, x - r * 2.3f, y - r * 0.95f, x - r * 0.9f, y - r * 0.05f);
+        fillPoly(cv, x - r * 0.8f, y - r * 0.5f, x - r * 2.1f, y + r * 0.2f, x - r * 0.7f, y + r * 0.6f);
+        fill.setColor(hole);
+        fillPoly(cv, x + r * 0.05f, y - r * 0.02f, x + r * 0.92f, y - r * 0.32f, x + r * 0.84f, y + r * 0.22f, x + r * 0.2f, y + r * 0.24f);
+        fill.setColor(stroke.getColor());
+    }
+
     private void picture(Canvas cv, int icon, float cx, float cy, float r, int color) {
-        ix = cx; iy = cy - r * 0.06f; is = r * (icon == ABILITY || icon == ABILITY2 ? 0.62f : 0.56f);
+        ix = cx; iy = cy - r * 0.06f; is = r * (icon == ABILITY || icon == ABILITY2 || icon == TRANSFORM ? 0.62f : 0.59f);
         fill.setColor(color); stroke.setColor(color);
+        hole = Color.alpha(color) < 255 ? color : Color.red(color) + Color.green(color) + Color.blue(color) < 300 ? 0xFFF4F4F4 : 0xFF14181C;
         switch (icon) {
-        case RUN:
-            dot(cv, 0.42f, -0.88f, 0.23f);
-            bone(cv, 0.34f, 0.18f, -0.42f, -0.06f, 0.1f);
-            bone(cv, 0.17f, 0.2f, -0.48f, 0.42f, -0.12f, 0.88f, -0.18f);
-            bone(cv, 0.17f, 0.12f, -0.5f, -0.4f, -0.52f, -0.66f, -0.1f);
-            bone(cv, 0.21f, 0f, 0.1f, 0.3f, 0.42f, 0.38f, 1f);
-            bone(cv, 0.21f, -0.06f, 0.12f, -0.34f, 0.56f, -0.92f, 0.52f);
+        case RUN:                                                // our own hero, a figure in armour with a crest
+            head(cv, 0.44f, -0.68f, 0.23f);
+            limb(cv, 0.26f, -0.36f, 0.2f, -0.02f, 0.14f, 0.13f);
+            limb(cv, 0.3f, -0.38f, 0.11f, 0.58f, -0.06f, 0.08f); limb(cv, 0.58f, -0.06f, 0.08f, 0.9f, -0.3f, 0.13f);
+            limb(cv, 0.16f, -0.42f, 0.11f, -0.28f, -0.38f, 0.08f); limb(cv, -0.28f, -0.38f, 0.08f, -0.46f, -0.02f, 0.13f);
+            limb(cv, 0.02f, 0.14f, 0.15f, 0.42f, 0.36f, 0.12f); limb(cv, 0.42f, 0.36f, 0.1f, 0.3f, 0.86f, 0.12f); fillPoly(cv, 0.2f, 0.78f, 0.66f, 0.98f, 0.18f, 0.98f);
+            limb(cv, -0.04f, 0.14f, 0.15f, -0.34f, 0.5f, 0.11f); limb(cv, -0.34f, 0.5f, 0.1f, -0.84f, 0.5f, 0.12f); fillPoly(cv, -0.76f, 0.6f, -1.02f, 0.18f, -0.96f, 0.58f);
+            fillPoly(cv, -1.08f, -0.62f, -0.4f, -0.68f, -0.4f, -0.58f); fillPoly(cv, -1.12f, -0.22f, -0.66f, -0.27f, -0.66f, -0.17f); fillPoly(cv, -1.02f, 0.14f, -0.5f, 0.1f, -0.5f, 0.19f);
             break;
         case JUMP:
-            dot(cv, 0.3f, -1f, 0.2f);
-            bone(cv, 0.3f, 0.12f, -0.62f, -0.08f, -0.18f);
-            bone(cv, 0.15f, 0.1f, -0.66f, -0.38f, -0.72f, -0.66f, -0.42f);
-            bone(cv, 0.15f, 0.16f, -0.62f, 0.52f, -0.46f, 0.74f, -0.8f);
-            bone(cv, 0.19f, -0.04f, -0.16f, 0.46f, -0.2f, 0.82f, 0.22f);
-            bone(cv, 0.19f, -0.08f, -0.14f, -0.36f, 0.28f, -0.86f, 0.4f);
-            slab(cv, -1.02f, 0.62f, -0.4f, 1.02f, 0.05f); slab(cv, 0.4f, 0.62f, 1.02f, 1.02f, 0.05f);
+            head(cv, 0.06f, -0.62f, 0.23f);
+            limb(cv, 0.02f, -0.28f, 0.2f, -0.06f, 0.18f, 0.13f);
+            limb(cv, 0.14f, -0.32f, 0.11f, 0.5f, -0.46f, 0.08f); limb(cv, 0.5f, -0.46f, 0.08f, 0.56f, -0.92f, 0.15f);
+            limb(cv, -0.12f, -0.32f, 0.11f, -0.46f, -0.08f, 0.08f); limb(cv, -0.46f, -0.08f, 0.08f, -0.66f, 0.26f, 0.13f);
+            limb(cv, 0f, 0.2f, 0.15f, 0.42f, 0.18f, 0.12f); limb(cv, 0.42f, 0.18f, 0.1f, 0.34f, 0.58f, 0.12f); fillPoly(cv, 0.24f, 0.52f, 0.66f, 0.7f, 0.24f, 0.72f);
+            limb(cv, -0.1f, 0.2f, 0.15f, -0.24f, 0.54f, 0.11f); limb(cv, -0.24f, 0.54f, 0.1f, -0.46f, 0.88f, 0.1f); fillPoly(cv, -0.38f, 0.9f, -0.58f, 1.1f, -0.56f, 0.8f);
+            for (int i = 0; i < 2; i++) bone(cv, 0.1f, -0.06f, 1.02f + i * 0.2f - 0.1f, 0.16f, 0.84f + i * 0.2f - 0.1f, 0.38f, 1.02f + i * 0.2f - 0.1f);
             break;
-        case ATTACK:
-            for (int i = 0; i < 4; i++) bone(cv, 0.38f, -0.42f + i * 0.43f, -0.62f + i * 0.13f + (i == 0 ? 0.1f : 0), -0.58f + i * 0.41f, 0.06f + i * 0.13f);
-            bone(cv, 0.36f, -0.84f, 0.14f, -0.72f, 0.56f, -0.42f, 0.74f, 0.42f, 0.92f);
+        case ATTACK:                                             // an armoured fist that hits
+            limb(cv, -0.84f, 0.62f, 0.3f, -0.4f, 0.26f, 0.24f);
+            fillPoly(cv, -0.72f, -0.02f, -0.5f, -0.24f, -0.02f, 0.3f, -0.26f, 0.54f);
+            fillPoly(cv, -0.42f, -0.34f, -0.1f, -0.66f, 0.42f, -0.62f, 0.62f, -0.34f, 0.58f, 0.16f, 0.24f, 0.5f, -0.1f, 0.46f, -0.46f, 0.06f);
+            stroke.setColor(hole);
+            bone(cv, 0.07f, 0.02f, -0.34f, 0.62f, -0.3f); bone(cv, 0.07f, 0.02f, -0.08f, 0.62f, -0.04f); bone(cv, 0.07f, 0.02f, 0.18f, 0.5f, 0.2f);
+            bone(cv, 0.07f, -0.3f, -0.36f, 0.02f, -0.34f, 0.02f, 0.22f); bone(cv, 0.08f, -0.64f, -0.02f, -0.2f, 0.46f);
+            stroke.setColor(color);
+            fillPoly(cv, 0.74f, -0.5f, 1.06f, -0.84f, 0.88f, -0.4f); fillPoly(cv, 0.8f, -0.18f, 1.2f, -0.12f, 0.8f, -0.02f); fillPoly(cv, 0.72f, 0.24f, 1.04f, 0.5f, 0.6f, 0.38f); fillPoly(cv, 0.46f, -0.76f, 0.56f, -1.12f, 0.64f, -0.72f);
             break;
         case ABILITY:                                            // a ball of energy that swirls together
             dot(cv, 0.2f, 0.24f, 0.36f);
@@ -285,27 +312,26 @@ public class PadView extends View {
             fillPoly(cv, 0.28f, -0.92f, -0.5f, 0.14f, -0.04f, 0.14f, -0.26f, 0.98f, 0.54f, -0.18f, 0.08f, -0.18f);
             arc(cv, 0f, 0f, 0.98f, 0.12f, 130, 110); arc(cv, 0f, 0f, 0.98f, 0.12f, -50, 110);
             break;
-        case TRANSFORM: {                                        // DNA
-            Path a = new Path(), b = new Path();
-            for (int i = 0; i <= 24; i++) {
-                float t = i / 24f, x = 0.54f * (float) Math.cos((t - 0.5) * Math.PI * 1.35 + Math.PI / 2), y = -1.08f + 2.16f * t;
-                if (i == 0) { a.moveTo(ix + x * is, iy + y * is); b.moveTo(ix - x * is, iy + y * is); }
-                else { a.lineTo(ix + x * is, iy + y * is); b.lineTo(ix - x * is, iy + y * is); }
-            }
-            stroke.setStrokeWidth(0.2f * is); cv.drawPath(a, stroke); cv.drawPath(b, stroke);
-            for (float y : new float[] { -0.98f, -0.7f, -0.42f, 0.42f, 0.7f, 0.98f }) {
-                float x = 0.54f * (float) Math.abs(Math.cos(y / 2.16 * Math.PI * 1.35 + Math.PI / 2));
-                bone(cv, 0.1f, -x, y, x, y);
-            }
+        case TRANSFORM:                                          // half a man, half something else, torn apart by a zigzag
+            fillPoly(cv, -0.12f, -0.74f, -0.3f, -0.98f, -0.34f, -0.74f, -0.62f, -0.84f, -0.56f, -0.56f, -0.76f, -0.5f, -0.62f, -0.26f, -0.62f, 0.2f, -0.42f, 0.6f, -0.14f, 0.82f,
+                    -0.2f, 0.5f, 0.02f, 0.26f, -0.2f, 0.04f, 0.02f, -0.24f, -0.18f, -0.46f);
+            fillPoly(cv, 0.1f, -0.7f, 0.42f, -0.78f, 0.62f, -1.12f, 0.68f, -0.62f, 1.08f, -0.6f, 0.78f, -0.26f, 1.02f, 0.02f, 0.72f, 0.12f, 0.6f, 0.44f, 0.24f, 0.92f, 0.02f, 0.86f,
+                    0f, 0.54f, 0.2f, 0.28f, 0f, 0.04f, 0.2f, -0.22f, 0f, -0.46f);
+            fill.setColor(hole);
+            fillPoly(cv, -0.5f, -0.18f, -0.26f, -0.22f, -0.22f, -0.12f, -0.46f, -0.08f);
+            fillPoly(cv, 0.26f, -0.02f, 0.4f, -0.3f, 0.72f, -0.42f, 0.6f, -0.06f);
+            fillPoly(cv, 0.12f, 0.5f, 0.22f, 0.44f, 0.28f, 0.54f, 0.36f, 0.42f, 0.42f, 0.5f, 0.52f, 0.34f, 0.4f, 0.62f, 0.14f, 0.66f);
+            fillPoly(cv, -0.42f, 0.36f, -0.2f, 0.34f, -0.22f, 0.42f, -0.4f, 0.43f);
+            fill.setColor(color);
             break;
-        }
         case DODGE:
-            dot(cv, 0.5f, -0.82f, 0.25f);
-            slab(cv, 0.2f, -0.52f, 0.96f, 0.36f, 0.3f); slab(cv, 0.24f, 0f, 0.78f, 1.06f, 0.08f);
-            for (int i = 0; i < 7; i++) {
-                float y = -0.9f + i * 0.3f, h = 0.08f, e = i == 0 ? 0.2f : 0.12f;
-                fillPoly(cv, -1.08f, y, e, y - h, e, y + h);
-            }
+            head(cv, 0.46f, -0.68f, 0.23f);
+            limb(cv, 0.5f, -0.34f, 0.2f, 0.34f, 0.16f, 0.13f);
+            limb(cv, 0.6f, -0.38f, 0.11f, 0.9f, -0.12f, 0.08f); limb(cv, 0.9f, -0.12f, 0.08f, 0.76f, 0.18f, 0.13f);
+            limb(cv, 0.4f, -0.36f, 0.11f, 0.12f, -0.1f, 0.08f); limb(cv, 0.12f, -0.1f, 0.08f, 0.3f, 0.06f, 0.11f);
+            limb(cv, 0.4f, 0.18f, 0.15f, 0.8f, 0.5f, 0.11f); limb(cv, 0.8f, 0.5f, 0.1f, 0.66f, 0.92f, 0.11f); fillPoly(cv, 0.58f, 0.86f, 1.02f, 1.04f, 0.56f, 1.04f);
+            limb(cv, 0.3f, 0.18f, 0.15f, 0.12f, 0.56f, 0.11f); limb(cv, 0.12f, 0.56f, 0.1f, -0.18f, 0.92f, 0.11f); fillPoly(cv, -0.24f, 0.84f, 0.12f, 1.04f, -0.28f, 1.04f);
+            for (int i = 0; i < 5; i++) { float y = -0.72f + i * 0.34f, a = new float[] { 0.02f, 0.14f, -0.08f, 0.02f, -0.1f }[i]; fillPoly(cv, -1.1f + (i % 2) * 0.16f, y, a, y - 0.08f, a, y + 0.08f); }
             break;
         case USE:
             ring(cv, -0.56f, -0.72f, 0.3f, 0.09f);
@@ -313,6 +339,8 @@ public class PadView extends View {
             bone(cv, 0.23f, 0.06f, -0.16f, 0.2f, 0.2f); bone(cv, 0.23f, 0.34f, -0.3f, 0.46f, 0.2f); bone(cv, 0.23f, 0.62f, -0.36f, 0.76f, 0.2f);
             bone(cv, 0.6f, 0.22f, 0.42f, 0.56f, 0.4f); bone(cv, 0.5f, 0.3f, 0.7f, 0.56f, 0.6f);
             bone(cv, 0.24f, -0.44f, 0.5f, 0.1f, 0.74f);
+            fillPoly(cv, 0.16f, 0.98f, 0.8f, 0.84f, 0.88f, 1.16f, 0.24f, 1.3f);           // the cuff
+            stroke.setColor(hole); bone(cv, 0.08f, 0.1f, 0.96f, 0.86f, 0.79f); stroke.setColor(color);
             break;
         case LOCK:
             iy = cy; ring(cv, 0, 0, 0.66f, 0.19f); ring(cv, 0, 0, 0.24f, 0.16f);

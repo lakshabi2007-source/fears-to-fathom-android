@@ -1,6 +1,7 @@
 # Changelog
 
 ## v0.3.0
+- New pictures on the action buttons: our own hero in armour runs, jumps and dodges, a power fist, and a face half man, half creature for TRANSFORM.
 - A CUSTOMIZE button (a pencil at the top): style, size, visibility, moving the buttons and choosing what each one presses. Holding the star still works too.
 - 15 styles for the touch buttons, chosen inside the game (CUSTOMIZE, then STYLE): GALVAN, Xbox 360, PS4, Switch, RGB Pro, Purple Pro, Neon, Flat, Gold, Fire, Crystal, Gear, Shadow, Comic, Clear. The console styles show the button's letter or shape, also on the whole gamepad.
 - The size of the buttons (80 to 120) and how well they are seen (30 to 100) can be chosen there too.
