@@ -11,7 +11,6 @@ import android.graphics.RadialGradient;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
-import android.graphics.SweepGradient;
 import android.util.SparseArray;
 import android.view.InputDevice;
 import android.view.MotionEvent;
@@ -41,7 +40,7 @@ public class PadView extends View {
     private static final int USE = 0, MINUS = 1, STAR = 2, MENU = 3, LOCK = 4, JUMP = 5, ATTACK = 6, ABILITY = 7, TRANSFORM = 8, DODGE = 9, RUN = 10, PADKEY = 11, ABILITY2 = 12, KEYS = 13, EDIT = 14;
     private static final class Btn {
         final String label; final int icon, bind0; final float px, py, pr;      // place in the 1088 x 540 design
-        int bind; float cx, cy, r; Shader glass, wheel; Path gloss;              // round ones
+        int bind; float cx, cy, r; Shader glass; Path gloss;              // round ones
         final RectF box = new RectF(); Path shape;                               // the gamepad's
         Btn(String label, int icon, int bind, float px, float py, float pr) { this.label = label; this.icon = icon; this.bind = bind0 = bind; this.px = px; this.py = py; this.pr = pr; }
     }
@@ -73,7 +72,7 @@ public class PadView extends View {
     /* the style, the size in percent, how well they are seen in percent */
     private PadLook look;
     private int size, seen;
-    private float middle;                                        // left of it a button counts as a left one (SWITCH: blue, red)
+
     private static int next(int[] a, int v) { for (int i = 0; i < a.length; i++) if (a[i] == v) return a[(i + 1) % a.length]; return a[0]; }
     private static final int[] SIZES = { 100, 110, 120, 80, 90 }, SEEN = { 100, 80, 60, 45, 30 };
 
@@ -170,12 +169,7 @@ public class PadView extends View {
     }
     private void dress(Btn b) {
         b.glass = new LinearGradient(0, b.cy - b.r, 0, b.cy + b.r, new int[] { look.top, look.mid, look.low }, new float[] { 0f, 0.5f, 1f }, Shader.TileMode.CLAMP);
-        b.wheel = look.kind != PadLook.RAINBOW ? null : new SweepGradient(b.cx, b.cy, new int[] { 0xFF2E6BFF, 0xFFB52BFF, 0xFFFF2D6B, 0xFFFF8A1F, 0xFFF5F02A, 0xFF35E04A, 0xFF22D3E8, 0xFF2E6BFF }, null);
         if (look.kind == PadLook.PLASMA) b.glass = new RadialGradient(b.cx, b.cy, b.r, new int[] { 0x1846FF2A, 0x2438E01C, 0x481C9A10, 0x8C0B4A08 }, new float[] { 0f, 0.5f, 0.8f, 1f }, Shader.TileMode.CLAMP);
-        if (look.kind == PadLook.DOME) {                          // the four coloured ones
-            int c = signColor(b.bind);
-            if (c != 0) b.glass = new LinearGradient(0, b.cy - b.r, 0, b.cy + b.r, new int[] { mix(c, 0xFFFFFFFF, 0.35f), c, mix(c, 0xFF000000, 0.5f) }, new float[] { 0f, 0.45f, 1f }, Shader.TileMode.CLAMP);
-        }
         Path g = new Path();
         float r = b.r * 0.9f;
         g.addArc(new RectF(b.cx - r, b.cy - r, b.cx + r, b.cy + r), 200, 140);
@@ -187,7 +181,7 @@ public class PadView extends View {
     @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
         u = Math.min(w, h) / 12f;
         k = Math.min(w, h) / 540f;
-        reach = u * 1.5f; middle = w / 2f;
+        reach = u * 1.5f;
         for (Btn b : round) place(b, w, h);
         float cx = w - u * 2.7f, cy = h - u * 3.2f, b = u * 0.8f, d = u * 1.34f;
         box(pad[0].box, cx, cy + d, b, b); box(pad[1].box, cx + d, cy, b, b);      // A, B
@@ -207,7 +201,6 @@ public class PadView extends View {
             float x = r.centerX(), y = r.centerY(), a = r.width() / 2, e = r.height() / 2, c = e * 0.7f;
             Path s;
             if (i < 4) s = poly(x - a * 0.5f, y - e, x + a * 0.5f, y - e, x + a, y, x + a * 0.5f, y + e, x - a * 0.5f, y + e, x - a, y);
-            else if (look.signs != PadLook.PICTURES && i != 8 && i != 9) { s = new Path(); float q = i < 8 ? e * 0.62f : e * 0.3f; s.addRoundRect(r, q, q, Path.Direction.CW); }
             else if (i == 4 || i == 6) s = poly(x - a, y - e, x + a - c, y - e, x + a, y, x + a - c, y + e, x - a, y + e);
             else if (i == 5 || i == 7) s = poly(x + a, y - e, x - a + c, y - e, x - a, y, x - a + c, y + e, x + a, y + e);
             else if (i == 10) s = poly(x, y - e, x + a, y, x + a, y + e, x - a, y + e, x - a, y);
@@ -387,19 +380,7 @@ public class PadView extends View {
     }
 
     /* ---- the styles ---- */
-    private static int mix(int a, int b, float t) {
-        return Color.argb(Math.round(Color.alpha(a) + (Color.alpha(b) - Color.alpha(a)) * t), Math.round(Color.red(a) + (Color.red(b) - Color.red(a)) * t),
-                Math.round(Color.green(a) + (Color.green(b) - Color.green(a)) * t), Math.round(Color.blue(a) + (Color.blue(b) - Color.blue(a)) * t));
-    }
-    /** the colour of A, B, X, Y (or their shapes) in this style; 0 for every other button */
-    private int signColor(int bind) {
-        int i = bind == A ? 0 : bind == B ? 1 : bind == X ? 2 : bind == Y ? 3 : -1;
-        if (i < 0) return 0;
-        if (look.kind == PadLook.FACET || look.signs == PadLook.NINTENDO) return look.icon;
-        if (look.signs == PadLook.SHAPES) return new int[] { 0xFF86A8E8, 0xFFF0605A, 0xFFD98BC4, 0xFF3FD6A6 }[i];
-        return new int[] { 0xFF4FA62A, 0xFFD0342A, 0xFF2A66C8, 0xFFE9A914 }[i];
-    }
-    /** an own colour for each action (NEON, COMIC) */
+    /** an own colour for each action (NEON) */
     private static int ownColor(Btn b) {
         switch (b.icon) {
         case USE: return 0xFF35C9FF; case LOCK: return 0xFFFF4D6D; case JUMP: return 0xFF3DE06A; case ATTACK: return 0xFFFF5A2B;
@@ -408,39 +389,19 @@ public class PadView extends View {
         default: return 0xFF8FA0B8;
         }
     }
-    private String signName(int bind) {
-        String n = bindName(bind);
-        if (look.signs == PadLook.SHAPES) return bind == LB ? "L1" : bind == RB ? "R1" : bind == LT ? "L2" : bind == RT ? "R2" : n;
-        if (look.signs == PadLook.NINTENDO)                      // the same place on the gamepad: A is below on an Xbox one, B on this one
-            return bind == A ? "B" : bind == B ? "A" : bind == X ? "Y" : bind == Y ? "X" : bind == LB ? "L" : bind == RB ? "R" : bind == LT ? "ZL" : bind == RT ? "ZR" : n;
-        return n;
-    }
-    /** the letter or the shape of the gamepad button */
+    /** the letter of the gamepad button */
     private void sign(Canvas cv, int bind, float cx, float cy, float r, int color) {
         ix = cx; iy = cy; is = r;
         fill.setColor(color); stroke.setColor(color);
-        if (look.signs == PadLook.SHAPES && (bind == A || bind == B || bind == X || bind == Y)) {
-            stroke.setStrokeWidth(0.11f * r);
-            if (bind == A) { bone(cv, 0.11f, -0.4f, -0.4f, 0.4f, 0.4f); bone(cv, 0.11f, -0.4f, 0.4f, 0.4f, -0.4f); }
-            else if (bind == B) cv.drawCircle(cx, cy, r * 0.46f, stroke);
-            else if (bind == X) cv.drawRect(cx - r * 0.4f, cy - r * 0.4f, cx + r * 0.4f, cy + r * 0.4f, stroke);
-            else cv.drawPath(poly(cx, cy - r * 0.52f, cx + r * 0.5f, cy + r * 0.34f, cx - r * 0.5f, cy + r * 0.34f), stroke);
-            return;
-        }
         if (bind >= DPAD_UP && bind <= DPAD_RIGHT) {              // an arrow
             float dx = bind == DPAD_LEFT ? -1 : bind == DPAD_RIGHT ? 1 : 0, dy = bind == DPAD_UP ? -1 : bind == DPAD_DOWN ? 1 : 0;
             fillPoly(cv, dx * 0.5f, dy * 0.5f, -dx * 0.32f + dy * 0.5f, -dy * 0.32f + dx * 0.5f, -dx * 0.32f - dy * 0.5f, -dy * 0.32f - dx * 0.5f);
             return;
         }
-        String n = signName(bind);
+        String n = bindName(bind);
         float q = n.length() == 1 ? r * 1.06f : n.length() == 2 ? r * 0.86f : r * 1.9f / n.length();
         text.setTextSize(q); text.setColor(color);
         cv.drawText(n, cx, cy + q * 0.36f, text);
-    }
-    private static Path sides(float cx, float cy, float r, int n, float turn) {
-        float[] p = new float[2 * n];
-        for (int i = 0; i < n; i++) { double t = Math.toRadians(turn + 360.0 * i / n); p[2 * i] = cx + r * (float) Math.cos(t); p[2 * i + 1] = cy + r * (float) Math.sin(t); }
-        return poly(p);
     }
     private void edge(Canvas cv, float cx, float cy, float r, int color, int alpha, float w) {
         stroke.setColor(color); stroke.setAlpha(alpha); stroke.setStrokeWidth(w);
@@ -457,23 +418,12 @@ public class PadView extends View {
         boolean small = b.label.isEmpty();
         PadLook l = look;
         if (l.kind == PadLook.CLEAR) { if (down) { fill.setColor(0x50FFFFFF); cv.drawCircle(x, y, r, fill); } return; }
-        if (l.kind == PadLook.COMIC) {
-            int c = ownColor(b);
-            fill.setColor(0xFF111111); cv.drawCircle(x + w * 3.5f, y + w * 4.5f, r * 0.98f, fill);
-            fill.setColor(down ? 0xFFFFFFFF : c); cv.drawCircle(x, y, r * 0.95f, fill);
-            fill.setColor(0x40000000);                           // dots like in print, in the lower half
-            for (int i = -3; i <= 3; i++) for (int j = 1; j <= 3; j++) { float px = i * 0.24f + (j % 2) * 0.12f, py = j * 0.22f; if (px * px + py * py < 0.62f) cv.drawCircle(x + px * r, y + py * r, r * 0.055f, fill); }
-            edge(cv, x, y, r * 0.95f, 0xFF111111, 255, w * 5f);
-            sweep(cv, x, y, r * 0.78f, 0xFFFFFFFF, 220, w * 4f, 200, 50);
-            return;
-        }
-        Path hex = l.kind == PadLook.CUT ? sides(x, y, r, 6, -90) : null;
         fill.setColor(0xFFFFFFFF); fill.setShader(b.glass);
-        if (hex != null) cv.drawPath(hex, fill); else cv.drawCircle(x, y, r * 0.96f, fill);
+        cv.drawCircle(x, y, r * 0.96f, fill);
         fill.setShader(null);
         if (down) {
             fill.setColor(l.kind == PadLook.GLOW ? ownColor(b) : l.press); fill.setAlpha(l.kind == PadLook.GLASS ? 90 : 120);
-            if (hex != null) cv.drawPath(hex, fill); else cv.drawCircle(x, y, r * 0.96f, fill);
+            cv.drawCircle(x, y, r * 0.96f, fill);
         }
         switch (l.kind) {
         case PadLook.GLASS:
@@ -504,103 +454,31 @@ public class PadView extends View {
             break;
         }
         case PadLook.FLAT: edge(cv, x, y, r * 0.95f, l.rim, 215, w * 2.2f); break;
-        case PadLook.METAL:
-            edge(cv, x, y, r * 0.93f, 0xFF6B4A0C, 255, w * 8f); edge(cv, x, y, r * 0.93f, l.rim, 255, w * 5.5f);
-            sweep(cv, x, y, r * 0.93f, l.shine, 255, w * 2.4f, 195, 95); sweep(cv, x, y, r * 0.93f, l.shine, 170, w * 2f, 30, 45);
-            edge(cv, x, y, r * 0.8f, l.rim, 150, w * 1.2f);
-            break;
-        case PadLook.FIRE:
-            for (int i = 0; i < 9; i++) {                        // flames on the upper edge
-                double t = Math.toRadians(-162 + i * 18); float h = i % 2 == 0 ? 1.2f : 1.09f, c = (float) Math.cos(t), s = (float) Math.sin(t);
-                float c1 = (float) Math.cos(t - 0.16), s1 = (float) Math.sin(t - 0.16), c2 = (float) Math.cos(t + 0.16), s2 = (float) Math.sin(t + 0.16);
-                fill.setColor(i % 2 == 0 ? 0xFFFF6A13 : 0xFFFFB52B);
-                cv.drawPath(poly(x + c1 * r * 0.92f, y + s1 * r * 0.92f, x + c * r * h, y + s * r * h, x + c2 * r * 0.92f, y + s2 * r * 0.92f), fill);
-            }
-            edge(cv, x, y, r * 0.94f, 0xFF5A1002, 255, w * 6f); edge(cv, x, y, r * 0.94f, l.rim, 255, w * 3.4f); sweep(cv, x, y, r * 0.94f, l.shine, 255, w * 1.6f, 20, 140);
-            break;
-        case PadLook.CUT:
-            stroke.setColor(0xFFFFFFFF); stroke.setAlpha(70); stroke.setStrokeWidth(w * 1.4f);
-            for (int i = 0; i < 6; i++) { double t = Math.toRadians(-90 + 60 * i); cv.drawLine(x + (float) Math.cos(t) * r * 0.7f, y + (float) Math.sin(t) * r * 0.7f, x + (float) Math.cos(t) * r, y + (float) Math.sin(t) * r, stroke); }
-            cv.drawPath(sides(x, y, r * 0.7f, 6, -90), stroke);
-            stroke.setColor(l.rim); stroke.setAlpha(255); stroke.setStrokeWidth(w * 3f); cv.drawPath(hex, stroke);
-            break;
-        case PadLook.GEAR:
-            for (int i = 0; i < 8; i++) sweep(cv, x, y, r * 0.95f, i % 2 == 0 ? l.rim : l.shine, 255, w * 6f, i * 45 + 5, 35);
-            for (int i = 0; i < 24; i++) { double t = Math.toRadians(i * 15); float c = (float) Math.cos(t), s = (float) Math.sin(t); stroke.setColor(l.rim); stroke.setAlpha(i % 3 == 0 ? 200 : 90); stroke.setStrokeWidth(w * 1.4f); cv.drawLine(x + c * r * 0.78f, y + s * r * 0.78f, x + c * r * 0.85f, y + s * r * 0.85f, stroke); }
-            break;
-        case PadLook.DARK:
-            for (int i = 3; i > 0; i--) edge(cv, x, y, r * 0.95f, l.rim, 30, w * (3 + 5f * i));
-            sweep(cv, x, y, r * 0.95f, l.rim, 255, w * 3.6f, -60, 150); sweep(cv, x, y, r * 0.95f, l.rim, 255, w * 3.6f, 120, 150); sweep(cv, x, y, r * 0.95f, l.shine, 230, w * 1.2f, -60, 150); sweep(cv, x, y, r * 0.95f, l.shine, 230, w * 1.2f, 120, 150);
-            break;
-        case PadLook.DOME:
-            fill.setColor(0xFFFFFFFF); fill.setAlpha(down ? 25 : 60); cv.drawPath(b.gloss, fill);
-            edge(cv, x, y, r * 0.96f, l.rim, 255, w * 5f); sweep(cv, x, y, r * 0.99f, l.shine, 150, w * 1.4f, 200, 140);
-            break;
-        case PadLook.DISC:
-            fill.setColor(0xFFFFFFFF); fill.setAlpha(down ? 10 : 24); cv.drawPath(b.gloss, fill);
-            edge(cv, x, y, r * 0.96f, 0xFF08090B, 255, w * 5f); edge(cv, x, y, r * 0.99f, l.rim, 255, w * 1.8f); sweep(cv, x, y, r * 0.88f, l.shine, 110, w * 1.4f, 215, 110);
-            break;
-        case PadLook.SOLID:
-            edge(cv, x, y, r * 0.95f, x < middle ? l.rim : l.shine, 255, w * (small ? 4f : 5f));
-            break;
-        case PadLook.RAINBOW:
-            fill.setColor(0xFFFFFFFF); fill.setAlpha(down ? 10 : 38); cv.drawPath(b.gloss, fill);
-            stroke.setColor(0xFFFFFFFF); stroke.setShader(b.wheel);
-            for (int i = 2; i > 0; i--) { stroke.setAlpha(45); stroke.setStrokeWidth(w * (3 + 5f * i)); cv.drawCircle(x, y, r * 0.95f, stroke); }
-            stroke.setAlpha(255); stroke.setStrokeWidth(w * 3.4f); cv.drawCircle(x, y, r * 0.95f, stroke);
-            stroke.setShader(null);
-            break;
-        case PadLook.FACET:
-            stroke.setColor(0xFFFFFFFF); stroke.setAlpha(38); stroke.setStrokeWidth(w * 1.6f);
-            for (int i = 0; i < 8; i++) { double t = Math.toRadians(22.5 + 45 * i); cv.drawLine(x + (float) Math.cos(t) * r * 0.72f, y + (float) Math.sin(t) * r * 0.72f, x + (float) Math.cos(t) * r * 0.92f, y + (float) Math.sin(t) * r * 0.92f, stroke); }
-            cv.drawPath(sides(x, y, r * 0.72f, 8, 22.5f), stroke);
-            edge(cv, x, y, r * 0.96f, 0xFF0A0A0C, 255, w * 4f);
-            sweep(cv, x, y, r * 0.96f, l.rim, 255, w * 5f, 25, 130); sweep(cv, x, y, r * 0.96f, l.shine, 230, w * 1.6f, 25, 130);
-            break;
         }
     }
 
     private void drawRound(Canvas cv, Btn b, boolean down) {
         face(cv, b, down);
         boolean small = b.label.isEmpty();
-        int c = b.icon == STAR ? (full || edit ? LIME : look.kind == PadLook.GLASS || look.kind == PadLook.PLASMA ? 0xFF7DFF3A : 0xFFFFD84A) : down ? (look.kind == PadLook.COMIC || look.kind == PadLook.FLAT || look.kind == PadLook.CUT ? 0xFF111111 : Color.WHITE) : look.icon;
-        if (b.icon == PADKEY || (look.signs != PadLook.PICTURES && !small)) {
-            int s = signColor(b.bind);
-            boolean dome = look.kind == PadLook.DOME;
-            sign(cv, b.bind, b.cx, b.cy, b.r, dome || s == 0 || down ? c : look.signs == PadLook.PICTURES ? look.icon : s);
-        } else {
-            if (look.kind == PadLook.CLEAR) picture(cv, b.icon, b.cx + b.r * 0.03f, b.cy + b.r * 0.04f, b.r * 1.12f, 0xB0000000);     // (a shadow: seen on white too)
-            if (look.kind == PadLook.PLASMA && !small) emblem(cv, b.icon, b.cx, b.cy, b.r, down);
-            else picture(cv, b.icon, b.cx, b.cy, look.kind == PadLook.CLEAR ? b.r * 1.12f : look.kind == PadLook.CUT || look.kind == PadLook.GEAR ? b.r * 0.86f : b.r, c);
-        }
-        if (b.icon == PADKEY) return;
-        if (edit && !styles && b.icon != STAR && b.icon != KEYS && b.icon != EDIT) word(cv, (small ? "" : b.label + ": ") + signName(b.bind), b.cx, b.cy + b.r * 1.26f, k * 12f, LINE);
+        int c = b.icon == STAR ? (full || edit ? LIME : look.kind == PadLook.GLASS || look.kind == PadLook.PLASMA ? 0xFF7DFF3A : 0xFFFFD84A) : down ? (look.kind == PadLook.FLAT ? 0xFF111111 : Color.WHITE) : look.icon;
+        if (b.icon == PADKEY) { sign(cv, b.bind, b.cx, b.cy, b.r, c); return; }
+        if (look.kind == PadLook.CLEAR) picture(cv, b.icon, b.cx + b.r * 0.03f, b.cy + b.r * 0.04f, b.r * 1.12f, 0xB0000000);     // (a shadow: seen on white too)
+        if (look.kind == PadLook.PLASMA && !small) emblem(cv, b.icon, b.cx, b.cy, b.r, down);
+        else picture(cv, b.icon, b.cx, b.cy, look.kind == PadLook.CLEAR ? b.r * 1.12f : b.r, c);
+        if (edit && !styles && b.icon != STAR && b.icon != KEYS && b.icon != EDIT) word(cv, (small ? "" : b.label + ": ") + bindName(b.bind), b.cx, b.cy + b.r * 1.26f, k * 12f, LINE);
         else if (b.icon == EDIT) word(cv, "CUSTOMIZE", b.cx, b.cy + b.r * 1.4f, k * 9.5f, 0xFFF2F2F2);
         else if (!small) word(cv, b.label, b.cx, b.cy + b.r * 1.26f, k * Math.max(9.5f, b.r / k * 0.25f), 0xFFF2F2F2);
-    }
-
-    /** under the arrows of a console style */
-    private void plate(Canvas cv) {
-        float x = pad[10].box.centerX(), y = pad[12].box.centerY(), r = u * 1.72f;
-        boolean silver = look.kind == PadLook.RAINBOW || look.kind == PadLook.DOME;
-        fill.setColor(0xFFFFFFFF);
-        fill.setShader(new LinearGradient(0, y - r, 0, y + r, silver ? new int[] { 0xD2D8DCE2, 0xD28A8F97, 0xD2B9BEC6 } : new int[] { look.top, look.mid, look.low }, new float[] { 0f, 0.55f, 1f }, Shader.TileMode.CLAMP));
-        cv.drawCircle(x, y, r, fill);
-        fill.setShader(null);
-        edge(cv, x, y, r, silver ? 0xFF2A2D32 : look.rim, 230, u * 0.05f);
     }
 
     private void drawPadKey(Canvas cv, int i, Btn b, boolean down) {
         if (look.kind != PadLook.GLASS) {
             if (i < 4) { drawRound(cv, b, down); return; }
-            boolean plain = look.kind == PadLook.CLEAR || look.kind == PadLook.COMIC;
-            int rim = look.kind == PadLook.GLOW ? 0xFF35C9FF : look.kind == PadLook.CLEAR ? 0xFFFFFFFF : look.kind == PadLook.SOLID && b.box.centerX() > getWidth() / 2f ? look.shine : look.kind == PadLook.DOME ? look.shine : look.rim;
-            fill.setColor(down ? look.press | 0xFF000000 : plain ? 0x70000000 : look.mid); if (down) fill.setAlpha(190);
+            fill.setColor(down ? look.press : look.mid); if (down) fill.setAlpha(190);
             cv.drawPath(b.shape, fill);
-            stroke.setColor(rim); stroke.setAlpha(230); stroke.setStrokeWidth(u * 0.05f);
+            stroke.setColor(look.rim); stroke.setAlpha(230); stroke.setStrokeWidth(u * 0.05f);
             cv.drawPath(b.shape, stroke);
             RectF q = b.box;
-            sign(cv, b.bind, q.centerX() + (look.signs != PadLook.PICTURES ? 0 : i == 4 || i == 6 ? -u * 0.14f : i == 5 || i == 7 ? u * 0.14f : 0), q.centerY(), Math.min(q.width(), q.height()) * (i < 8 ? 0.56f : i < 10 ? 0.5f : 0.42f), down ? 0xFF111111 : look.kind == PadLook.COMIC ? 0xFFFFFFFF : look.icon);
+            sign(cv, b.bind, q.centerX() + (i == 4 || i == 6 ? -u * 0.14f : i == 5 || i == 7 ? u * 0.14f : 0), q.centerY(), Math.min(q.width(), q.height()) * (i < 8 ? 0.56f : i < 10 ? 0.5f : 0.42f), down ? 0xFF111111 : look.icon);
             return;
         }
         fill.setColor(down ? LIME : DARK); fill.setAlpha(down ? 200 : 80);
@@ -617,33 +495,32 @@ public class PadView extends View {
     /* ---- choosing the style ---- */
     private static final int STYLE_COLS = 5;
     private void styleBox(int i, RectF r) {
-        float cw = Math.min(getWidth() * 0.96f / STYLE_COLS, u * 4.6f), ch = u * 2.75f, x0 = getWidth() / 2f - cw * STYLE_COLS / 2, y0 = u * 1.55f;
+        float cw = Math.min(getWidth() * 0.96f / STYLE_COLS, u * 4.6f), ch = u * 2.75f, x0 = getWidth() / 2f - cw * STYLE_COLS / 2, y0 = (getHeight() - (PadLook.ALL.length + STYLE_COLS - 1) / STYLE_COLS * ch) / 2f;
         r.set(x0 + (i % STYLE_COLS) * cw + u * 0.1f, y0 + (i / STYLE_COLS) * ch + u * 0.1f, x0 + (i % STYLE_COLS + 1) * cw - u * 0.1f, y0 + (i / STYLE_COLS + 1) * ch - u * 0.1f);
     }
     private void drawStyles(Canvas cv) {
-        word(cv, "Choose the style of the buttons", getWidth() / 2f, u * 0.85f, u * 0.55f, Color.WHITE);
+        styleBox(0, tmp);
+        word(cv, "Choose the style of the buttons", getWidth() / 2f, tmp.top - u * 0.6f, u * 0.55f, Color.WHITE);
         PadLook mine = look;
         RectF r = new RectF();
         for (int i = 0; i < PadLook.ALL.length; i++) {
             look = PadLook.ALL[i];
-            styleBox(i, r); middle = r.centerX();
+            styleBox(i, r);
             fill.setColor(look == mine ? 0xFF1E4A12 : 0xFF1B2026);
             cv.drawRoundRect(r.left, r.top, r.right, r.bottom, u * 0.2f, u * 0.2f, fill);
             stroke.setColor(look == mine ? LINE : 0xFF3A424C); stroke.setStrokeWidth(u * (look == mine ? 0.08f : 0.04f));
             cv.drawRoundRect(r.left, r.top, r.right, r.bottom, u * 0.2f, u * 0.2f, stroke);
-            boolean signs = look.signs != PadLook.PICTURES;
             for (int j = 0; j < 4; j++) {
-                Btn t = signs ? key("A", new int[] { Y, B, A, X }[j]) : new Btn(" ", new int[] { ATTACK, JUMP, ABILITY2, TRANSFORM }[j], A, 0, 0, 0);
+                Btn t = new Btn(" ", new int[] { ATTACK, JUMP, ABILITY2, TRANSFORM }[j], A, 0, 0, 0);
                 t.r = Math.min(u * 0.47f, r.width() / 9.4f); t.cx = r.centerX() + (j - 1.5f) * r.width() * 0.235f; t.cy = r.top + u * 1f;
                 dress(t); face(cv, t, false);
-                if (signs) sign(cv, t.bind, t.cx, t.cy, t.r, look.kind == PadLook.DOME ? look.icon : signColor(t.bind));
-                else if (look.kind == PadLook.PLASMA) emblem(cv, t.icon, t.cx, t.cy, t.r, false);
-                else picture(cv, t.icon, t.cx, t.cy, look.kind == PadLook.CUT || look.kind == PadLook.GEAR ? t.r * 0.86f : t.r, look.icon);
+                if (look.kind == PadLook.PLASMA) emblem(cv, t.icon, t.cx, t.cy, t.r, false);
+                else picture(cv, t.icon, t.cx, t.cy, t.r, look.icon);
             }
             text.setTextSize(u * 0.42f); text.setColor(look == mine ? LINE : Color.WHITE);
             cv.drawText(look.name, r.centerX(), r.bottom - u * 0.32f, text);
         }
-        look = mine; middle = getWidth() / 2f;
+        look = mine;
     }
 
     private boolean isDown(Btn b) { for (int i = 0; i < owner.size(); i++) if (owner.valueAt(i) == b) return true; return false; }
@@ -664,7 +541,6 @@ public class PadView extends View {
             word(cv, "Star: all buttons.  Pencil: style, size, move and change buttons", getWidth() * 0.5f, u * 1.95f, u * 0.32f, LINE);
         }
         for (Btn b : round) if (!full || b.label.isEmpty()) drawRound(cv, b, isDown(b));
-        if (full && look.signs != PadLook.PICTURES) plate(cv);
         if (full) for (int i = 0; i < pad.length; i++) drawPadKey(cv, i, pad[i], isDown(pad[i]));
     }
 
