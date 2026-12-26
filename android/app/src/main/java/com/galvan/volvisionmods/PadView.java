@@ -15,6 +15,7 @@ import android.util.SparseArray;
 import android.view.InputDevice;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
 
 /**
  * GALVAN's touch controls, all drawn by code. Shadow Xavier's layout: round buttons with a picture and the action's name, in
@@ -22,7 +23,7 @@ import android.view.View;
  * The star switches to a whole gamepad and back. The two sticks are not drawn: a thumb put down anywhere on the left half
  * (not on a button) moves, on the right half looks; the stick's middle is where the thumb came down and follows it when it
  * goes too far. A thumb that holds a button on the right half can look around too. A short tap on a free place is a mouse
- * click (the game's menus).
+ * click (the game's menus). GREEN PAD is a whole gamepad with sticks that are seen (PadWhole).
  */
 public class PadView extends View {
     static final int DPAD_UP = 0x1, DPAD_DOWN = 0x2, DPAD_LEFT = 0x4, DPAD_RIGHT = 0x8;
@@ -76,11 +77,46 @@ public class PadView extends View {
     private static int next(int[] a, int v) { for (int i = 0; i < a.length; i++) if (a[i] == v) return a[(i + 1) % a.length]; return a[0]; }
     private static final int[] SIZES = { 100, 110, 120, 80, 90 }, SEEN = { 100, 80, 60, 45, 30 };
 
+    /* GREEN PAD: where its parts are, and half their size */
+    private final PadWhole whole = new PadWhole();
+    private final float[] wx = new float[PadWhole.COUNT], wy = new float[PadWhole.COUNT], ww = new float[PadWhole.COUNT], wh = new float[PadWhole.COUNT];
+    private int part = -1;                                       // the one that is being moved
+    private boolean isPad() { return look.kind == PadLook.PAD; }
+    /** The part of a stick that moves is a small view of its own: only its place changes with the thumb, nothing is drawn again. */
+    private final class Knob extends View {
+        final boolean isLeft;
+        Knob(Context c, boolean isLeft) { super(c); this.isLeft = isLeft; }
+        @Override protected void onDraw(Canvas cv) { whole.knob(cv, isLeft, getWidth() / 2f, getHeight() / 2f, getWidth() / 1.4f); }
+    }
+    private Knob knobL, knobR;
+    private void knobs() {
+        boolean on = shown && full && isPad() && !edit;
+        if (on && knobL == null) { post(this::addKnobs); return; }
+        knob(knobL, left, PadWhole.LEFT, on); knob(knobR, right, PadWhole.RIGHT, on);
+    }
+    private void addKnobs() {
+        if (knobL != null || !(getParent() instanceof ViewGroup)) return;
+        ViewGroup g = (ViewGroup) getParent();
+        g.addView(knobL = new Knob(getContext(), true)); g.addView(knobR = new Knob(getContext(), false));
+        knobs();
+    }
+    private void knob(Knob v, Stick st, int i, boolean on) {
+        if (v == null) return;
+        v.setVisibility(on ? VISIBLE : GONE);
+        if (!on) return;
+        int d = Math.round(ww[i] * 1.4f);
+        ViewGroup.LayoutParams p = v.getLayoutParams();
+        if (p.width != d) { p.width = p.height = d; v.setLayoutParams(p); }
+        v.setAlpha(getAlpha());
+        v.setTranslationX(wx[i] - d / 2f + st.x * ww[i] * 0.42f); v.setTranslationY(wy[i] - d / 2f - st.y * wh[i] * 0.42f);
+    }
+    private void refresh() { knobs(); invalidate(); }
+
     /* moving buttons, choosing what they press, choosing the style */
     private boolean edit, dragged, styles;
     private Btn drag, pick;
     private float dragX, dragY;
-    private final Runnable holdStar = () -> { release(); edit = true; styles = full = false; drag = pick = null; setAlpha(1f); invalidate(); };
+    private final Runnable holdStar = () -> { release(); edit = true; styles = false; if (!isPad()) full = false; drag = pick = null; part = -1; setAlpha(1f); refresh(); };
 
     /** a stick that lies where the thumb came down */
     private final class Stick {
@@ -123,7 +159,7 @@ public class PadView extends View {
         if (shown) {
             shown = false;
             release();
-            invalidate();
+            refresh();
         }
     }
 
@@ -137,6 +173,7 @@ public class PadView extends View {
         look = PadLook.ALL[0];
         String chosen = prefs.getString("pad_look", "");
         for (PadLook l : PadLook.ALL) if (l.name.equals(chosen)) look = l;
+        full = isPad();
         size = prefs.getInt("pad_size", 100); seen = prefs.getInt("pad_seen", 100);
         setAlpha(seen / 100f);
         for (Btn b : round) b.bind = prefs.getInt("pad_bind_" + b.icon, b.bind0);
@@ -159,12 +196,18 @@ public class PadView extends View {
         return a;
     }
 
+    /** a place in the design, measured from the nearer side of the screen */
+    private float side(float px, int w) { return px < 300 ? px * k : px > 760 ? w - (1088 - px) * k : w / 2f + (px - 544) * k; }
     /** a round button's place: the player's, or the design's (measured from the nearer side of the screen) */
     private void place(Btn b, int w, int h) {
-        b.r = b.pr * k * size / 100f;
-        float x = b.px < 300 ? b.px * k : b.px > 760 ? w - (1088 - b.px) * k : w / 2f + (b.px - 544) * k;
-        b.cx = prefs.getFloat("pad_x_" + b.icon, x / w) * w;
-        b.cy = prefs.getFloat("pad_y_" + b.icon, b.py * k / h) * h;
+        float px = b.px, py = b.py, pr = b.pr;
+        if (isPad() && b.label.isEmpty()) {                      // (its row at the top is a little larger)
+            px = b.icon == MINUS ? 472 : b.icon == STAR ? 544 : b.icon == MENU ? 616 : b.icon == KEYS ? 682 : 742;
+            py = 52; pr = b.icon == KEYS || b.icon == EDIT ? 23 : 29;
+        }
+        b.r = pr * k * size / 100f;
+        b.cx = prefs.getFloat("pad_x_" + b.icon, side(px, w) / w) * w;
+        b.cy = prefs.getFloat("pad_y_" + b.icon, py * k / h) * h;
         dress(b);
     }
     private void dress(Btn b) {
@@ -209,6 +252,32 @@ public class PadView extends View {
             else if (i == 13) s = poly(x + a, y, x, y - e, x - a, y - e, x - a, y + e, x, y + e);
             else { s = new Path(); float q = Math.min(a, e); s.addRoundRect(r, q, q, Path.Direction.CW); }
             pad[i].shape = s;
+        }
+        if (isPad()) placeWhole(w, h);
+        post(this::knobs);                                       // (not in the middle of the layout)
+    }
+
+    /** GREEN PAD's parts: the player's places or the design's */
+    private void placeWhole(int w, int h) {
+        for (int i = 0; i < PadWhole.COUNT; i++) {
+            float[] a = PadWhole.AT[i];
+            ww[i] = a[2] * k * size / 100f; wh[i] = a[3] * k * size / 100f;
+            wx[i] = prefs.getFloat("whole_x_" + i, side(a[0], w) / w) * w;
+            wy[i] = prefs.getFloat("whole_y_" + i, (a[1] < 270 ? a[1] * k : h - (540 - a[1]) * k) / h) * h;
+            if (i < 10) box(pad[i].box, wx[i], wy[i], ww[i], wh[i]);
+        }
+        float x = wx[PadWhole.CROSS], y = wy[PadWhole.CROSS], n = ww[PadWhole.CROSS] / 80f;
+        box(pad[10].box, x, y - 48 * n, 26 * n, 28 * n); box(pad[11].box, x, y + 48 * n, 26 * n, 28 * n);
+        box(pad[12].box, x - 48 * n, y, 28 * n, 26 * n); box(pad[13].box, x + 48 * n, y, 28 * n, 26 * n);
+    }
+    private void drawWhole(Canvas cv) {
+        for (int i = 0; i < 10; i++) whole.button(cv, i, wx[i], wy[i], ww[i], wh[i], edit ? part == i : isDown(pad[i]));
+        int d = 0;
+        for (int i = 0; i < 4; i++) if (!edit && isDown(pad[10 + i])) d |= 1 << i;
+        whole.cross(cv, wx[PadWhole.CROSS], wy[PadWhole.CROSS], ww[PadWhole.CROSS], d);
+        for (int i = PadWhole.LEFT; i <= PadWhole.RIGHT; i++) {
+            whole.well(cv, wx[i], wy[i], ww[i]);
+            if (edit) whole.knob(cv, i == PadWhole.LEFT, wx[i], wy[i], ww[i]);       // (while playing: a view of its own)
         }
     }
 
@@ -414,6 +483,7 @@ public class PadView extends View {
 
     /** the button without its picture */
     private void face(Canvas cv, Btn b, boolean down) {
+        if (isPad()) { whole.disc(cv, b.cx, b.cy, b.r, down); return; }
         float x = b.cx, y = b.cy, r = b.r, w = b.r / 50f;         // (w: a thin line for this size)
         boolean small = b.label.isEmpty();
         PadLook l = look;
@@ -461,12 +531,13 @@ public class PadView extends View {
         face(cv, b, down);
         boolean small = b.label.isEmpty();
         int c = b.icon == STAR ? (full || edit ? LIME : look.kind == PadLook.GLASS || look.kind == PadLook.PLASMA ? 0xFF7DFF3A : 0xFFFFD84A) : down ? (look.kind == PadLook.FLAT ? 0xFF111111 : Color.WHITE) : look.icon;
+        if (isPad() && (b.icon == MINUS || b.icon == STAR || b.icon == MENU)) { whole.top(cv, b.icon == MINUS ? 0 : b.icon == STAR ? 1 : 2, b.cx, b.cy, b.r); return; }
         if (b.icon == PADKEY) { sign(cv, b.bind, b.cx, b.cy, b.r, c); return; }
         if (look.kind == PadLook.CLEAR) picture(cv, b.icon, b.cx + b.r * 0.03f, b.cy + b.r * 0.04f, b.r * 1.12f, 0xB0000000);     // (a shadow: seen on white too)
         if (look.kind == PadLook.PLASMA && !small) emblem(cv, b.icon, b.cx, b.cy, b.r, down);
         else picture(cv, b.icon, b.cx, b.cy, look.kind == PadLook.CLEAR ? b.r * 1.12f : b.r, c);
         if (edit && !styles && b.icon != STAR && b.icon != KEYS && b.icon != EDIT) word(cv, (small ? "" : b.label + ": ") + bindName(b.bind), b.cx, b.cy + b.r * 1.26f, k * 12f, LINE);
-        else if (b.icon == EDIT) word(cv, "CUSTOMIZE", b.cx, b.cy + b.r * 1.4f, k * 9.5f, 0xFFF2F2F2);
+        else if (b.icon == EDIT) { if (!isPad()) word(cv, "CUSTOMIZE", b.cx, b.cy + b.r * 1.4f, k * 9.5f, 0xFFF2F2F2); }
         else if (!small) word(cv, b.label, b.cx, b.cy + b.r * 1.26f, k * Math.max(9.5f, b.r / k * 0.25f), 0xFFF2F2F2);
     }
 
@@ -493,7 +564,7 @@ public class PadView extends View {
     }
 
     /* ---- choosing the style ---- */
-    private static final int STYLE_COLS = 5;
+    private static final int STYLE_COLS = 6;
     private void styleBox(int i, RectF r) {
         float cw = Math.min(getWidth() * 0.96f / STYLE_COLS, u * 4.6f), ch = u * 2.75f, x0 = getWidth() / 2f - cw * STYLE_COLS / 2, y0 = (getHeight() - (PadLook.ALL.length + STYLE_COLS - 1) / STYLE_COLS * ch) / 2f;
         r.set(x0 + (i % STYLE_COLS) * cw + u * 0.1f, y0 + (i / STYLE_COLS) * ch + u * 0.1f, x0 + (i % STYLE_COLS + 1) * cw - u * 0.1f, y0 + (i / STYLE_COLS + 1) * ch - u * 0.1f);
@@ -511,6 +582,7 @@ public class PadView extends View {
             stroke.setColor(look == mine ? LINE : 0xFF3A424C); stroke.setStrokeWidth(u * (look == mine ? 0.08f : 0.04f));
             cv.drawRoundRect(r.left, r.top, r.right, r.bottom, u * 0.2f, u * 0.2f, stroke);
             for (int j = 0; j < 4; j++) {
+                if (isPad()) { float q = Math.min(u * 0.47f, r.width() / 9.4f); whole.button(cv, 3 - j, r.centerX() + (j - 1.5f) * r.width() * 0.235f, r.top + u, q, q, false); continue; }
                 Btn t = new Btn(" ", new int[] { ATTACK, JUMP, ABILITY2, TRANSFORM }[j], A, 0, 0, 0);
                 t.r = Math.min(u * 0.47f, r.width() / 9.4f); t.cx = r.centerX() + (j - 1.5f) * r.width() * 0.235f; t.cy = r.top + u * 1f;
                 dress(t); face(cv, t, false);
@@ -541,7 +613,8 @@ public class PadView extends View {
             word(cv, "Star: all buttons.  Pencil: style, size, move and change buttons", getWidth() * 0.5f, u * 1.95f, u * 0.32f, LINE);
         }
         for (Btn b : round) if (!full || b.label.isEmpty()) drawRound(cv, b, isDown(b));
-        if (full) for (int i = 0; i < pad.length; i++) drawPadKey(cv, i, pad[i], isDown(pad[i]));
+        if (full && isPad()) drawWhole(cv);
+        else if (full) for (int i = 0; i < pad.length; i++) drawPadKey(cv, i, pad[i], isDown(pad[i]));
     }
 
     /* ---- moving buttons, choosing what they press ---- */
@@ -552,7 +625,7 @@ public class PadView extends View {
         r.set(x0 + (i % COLS) * c + c * 0.06f, y0 + (i / COLS) * row + c * 0.05f, x0 + (i % COLS + 1) * c - c * 0.06f, y0 + (i / COLS + 1) * row - c * 0.05f);
     }
     /** 0 RESET, 1 STYLE, 2 SIZE, 3 SEEN, 4 DONE */
-    private void chipBox(int i, RectF r) { box(r, getWidth() / 2f + (i - 2) * 3.3f * u, getHeight() - u * 0.62f, u * 1.55f, u * 0.48f); }
+    private void chipBox(int i, RectF r) { box(r, getWidth() / 2f + (i - 2) * 3.3f * u, full && !styles ? u * 5f : getHeight() - u * 0.62f, u * 1.55f, u * 0.48f); }     // (GREEN PAD has L3 and R3 at the bottom)
     private void chip(Canvas cv, RectF r, String s, float size, boolean on) {
         fill.setColor(on ? 0xFF2E7D16 : 0xFF14181C);
         cv.drawRoundRect(r.left, r.top, r.right, r.bottom, u * 0.16f, u * 0.16f, fill);
@@ -572,11 +645,12 @@ public class PadView extends View {
             return;
         }
         if (styles) { fill.setColor(0xFF000000); fill.setAlpha(150); cv.drawRect(0, 0, getWidth(), getHeight(), fill); drawStyles(cv); chipBox(4, tmp); chip(cv, tmp, "DONE", u * 0.44f, true); return; }
-        int whole = cv.saveLayerAlpha(0, 0, getWidth(), getHeight(), seen * 255 / 100);
-        for (Btn b : round) drawRound(cv, b, b == drag);
-        cv.restoreToCount(whole);
-        word(cv, "Drag a button to move it", getWidth() * 0.33f, getHeight() * 0.44f, u * 0.46f, Color.WHITE);
-        word(cv, "Tap a button to choose what it presses", getWidth() * 0.33f, getHeight() * 0.52f, u * 0.46f, Color.WHITE);
+        int layer = cv.saveLayerAlpha(0, 0, getWidth(), getHeight(), seen * 255 / 100);
+        for (Btn b : round) if (!full || b.label.isEmpty()) drawRound(cv, b, b == drag);
+        if (full) drawWhole(cv);
+        cv.restoreToCount(layer);
+        word(cv, "Drag a button to move it", getWidth() * (full ? 0.5f : 0.33f), getHeight() * (full ? 0.58f : 0.44f), u * 0.46f, Color.WHITE);
+        if (!full) word(cv, "Tap a button to choose what it presses", getWidth() * 0.33f, getHeight() * 0.52f, u * 0.46f, Color.WHITE);
         String[] chips = { "RESET", "STYLE", "SIZE " + size, "VISIBLE " + seen, "DONE" };
         for (int i = 0; i < 5; i++) { chipBox(i, tmp); chip(cv, tmp, chips[i], u * 0.4f, i == 4 || i == 1); }
     }
@@ -594,7 +668,7 @@ public class PadView extends View {
             } else if (styles) {
                 for (int i = 0; i < PadLook.ALL.length; i++) {
                     styleBox(i, tmp);
-                    if (tmp.contains(x, y)) { look = PadLook.ALL[i]; prefs.edit().putString("pad_look", look.name).apply(); again(); }
+                    if (tmp.contains(x, y)) { look = PadLook.ALL[i]; full = isPad(); prefs.edit().putString("pad_look", look.name).apply(); again(); }
                 }
                 chipBox(4, tmp);
                 if (tmp.contains(x, y)) styles = false;
@@ -610,12 +684,22 @@ public class PadView extends View {
                     SharedPreferences.Editor ed = prefs.edit();
                     for (Btn b : round) { ed.remove("pad_bind_" + b.icon); ed.remove("pad_x_" + b.icon); ed.remove("pad_y_" + b.icon); }
                     ed.remove("pad_size"); ed.remove("pad_seen"); ed.remove("pad_look");
+                    for (int i = 0; i < PadWhole.COUNT; i++) { ed.remove("whole_x_" + i); ed.remove("whole_y_" + i); }
                     ed.commit();
-                    size = seen = 100; look = PadLook.ALL[0];
+                    size = seen = 100; look = PadLook.ALL[0]; full = false;
                     for (Btn b : round) b.bind = b.bind0;
                     again();
                 } else if (h != null) { drag = h; dragX = x; dragY = y; }
+                else if (c < 0 && full) { part = hitPart(x, y); dragX = x; dragY = y; }
             }
+        } else if (part >= 0 && a == MotionEvent.ACTION_MOVE) {
+            wx[part] = Math.max(ww[part], Math.min(getWidth() - ww[part], wx[part] + x - dragX));
+            wy[part] = Math.max(wh[part], Math.min(getHeight() - wh[part], wy[part] + y - dragY));
+            dragX = x; dragY = y;
+        } else if (part >= 0 && (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL)) {
+            prefs.edit().putFloat("whole_x_" + part, wx[part] / getWidth()).putFloat("whole_y_" + part, wy[part] / getHeight()).apply();
+            part = -1;
+            placeWhole(getWidth(), getHeight());
         } else if (a == MotionEvent.ACTION_MOVE && drag != null) {
             if (!dragged && Math.hypot(x - dragX, y - dragY) < u * 0.25f) return;
             dragged = true;
@@ -629,7 +713,14 @@ public class PadView extends View {
             else if (a == MotionEvent.ACTION_UP && drag.icon != KEYS) pick = drag;
             drag = null;
         }
-        invalidate();
+        refresh();
+    }
+
+    private int hitPart(float x, float y) {
+        int best = -1;
+        float d = 1.1f;
+        for (int i = 0; i < PadWhole.COUNT; i++) { float q = Math.max(Math.abs(x - wx[i]) / ww[i], Math.abs(y - wy[i]) / wh[i]); if (q < d) { d = q; best = i; } }
+        return best;
     }
 
     /* ---- playing ---- */
@@ -637,12 +728,14 @@ public class PadView extends View {
         Btn best = null;
         float d = 1.12f;                                         // (a little outside counts too; of two, the nearer one)
         for (Btn b : round) {
-            if (full && !edit && !b.label.isEmpty()) continue;
+            if (full && !b.label.isEmpty()) continue;
             float q = (float) Math.hypot(x - b.cx, y - b.cy) / Math.max(b.r, u * 0.55f);
             if (q < d) { d = q; best = b; }
         }
         return best;
     }
+    /** the thumb came down on a stick that is seen: its middle counts, not the thumb's place */
+    private boolean onStick(int i, float x, float y) { return full && isPad() && Math.hypot(x - wx[i], y - wy[i]) < ww[i] * 1.15f; }
     private Btn hit(float x, float y) {
         if (!shown) return toggle.contains(x, y) ? TOGGLE : NOTHING;
         Btn b = hitRound(x, y);
@@ -664,10 +757,10 @@ public class PadView extends View {
         case MotionEvent.ACTION_DOWN: case MotionEvent.ACTION_POINTER_DOWN: {
             float x = e.getX(idx), y = e.getY(idx);
             Btn h = hit(x, y);
-            if (h == TOGGLE) { release(); shown = !shown; invalidate(); return true; }
+            if (h == TOGGLE) { release(); shown = !shown; refresh(); return true; }
             owner.put(id, h);
-            if (h == MOVE) left.down(id, x, y, e.getEventTime());
-            else if (h == LOOK || (h == NOTHING && !shown)) right.down(id, x, y, e.getEventTime());
+            if (h == MOVE) { left.down(id, x, y, e.getEventTime()); if (onStick(PadWhole.LEFT, x, y)) { left.cx = wx[PadWhole.LEFT]; left.cy = wy[PadWhole.LEFT]; } }
+            else if (h == LOOK || (h == NOTHING && !shown)) { right.down(id, x, y, e.getEventTime()); if (h == LOOK && onStick(PadWhole.RIGHT, x, y)) { right.cx = wx[PadWhole.RIGHT]; right.cy = wy[PadWhole.RIGHT]; } }
             else if (h.icon == STAR) postDelayed(holdStar, 600);
             else if (h != NOTHING) {
                 if ((h.bind & KEY) != 0) WdActivity.nativeKey(h.bind & 0xFF, true);
@@ -675,7 +768,7 @@ public class PadView extends View {
                 send();
             }
             move(e);
-            invalidate();
+            refresh();
             return true;
         }
         case MotionEvent.ACTION_MOVE:
@@ -698,7 +791,7 @@ public class PadView extends View {
                 s.up();
             }
             if (a == MotionEvent.ACTION_UP) { release(); return true; }
-            send(); invalidate();
+            send(); refresh();
             return true;
         }
         }
@@ -713,10 +806,10 @@ public class PadView extends View {
             else if (id == right.id) changed |= right.move(e.getX(i), e.getY(i), reach);
         }
         if (hint && shown && (left.moved || right.moved)) {
-            hint = false; invalidate();
+            hint = false; refresh();
             prefs.edit().putBoolean("pad_known", true).apply();
         }
-        if (changed && shown) send();                             // (the sticks are not drawn: nothing to draw again)
+        if (changed && shown) { send(); knobs(); }                // (nothing is drawn again)
     }
 
     /** every finger is gone */
@@ -724,7 +817,7 @@ public class PadView extends View {
         removeCallbacks(holdStar);
         for (int i = 0; i < owner.size(); i++) if ((owner.valueAt(i).bind & KEY) != 0) WdActivity.nativeKey(owner.valueAt(i).bind & 0xFF, false);
         owner.clear(); left.up(); right.up();
-        send(); invalidate();
+        send(); refresh();
     }
 
     private void send() {

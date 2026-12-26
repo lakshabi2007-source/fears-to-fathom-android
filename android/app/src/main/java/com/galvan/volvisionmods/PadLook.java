@@ -2,7 +2,7 @@ package com.galvan.volvisionmods;
 
 /** How the touch buttons look: only colours and a kind of drawing, no picture files. */
 final class PadLook {
-    static final int PLASMA = 0, GLASS = 1, GLOW = 2, FLAT = 3, CLEAR = 4;
+    static final int PLASMA = 0, GLASS = 1, GLOW = 2, FLAT = 3, CLEAR = 4, PAD = 5;
 
     final String name; final int kind;
     final int top, mid, low;      // the face, from above to below
@@ -17,5 +17,6 @@ final class PadLook {
         new PadLook("NEON", GLOW, 0x6E101424, 0x78080A16, 0x82040510, 0xFF35C9FF, 0xFFFFFFFF, 0xFFFFFFFF),
         new PadLook("FLAT", FLAT, 0x38000000, 0x38000000, 0x38000000, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF),
         new PadLook("CLEAR", CLEAR, 0x70000000, 0x70000000, 0x70000000, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF),
+        new PadLook("GREEN PAD", PAD, 0xF04A4A52, 0xF0202026, 0xF00C0C10, 0xFF4CD41C, 0xFF4CD41C, 0xFFFFFFFF),        // a whole gamepad: PadWhole
     };
 }
