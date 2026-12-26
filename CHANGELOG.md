@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.3.0
+- 15 styles for the touch buttons, chosen inside the game (hold the star, STYLE): GALVAN, Xbox 360, PS4, Switch, RGB Pro, Purple Pro, Neon, Flat, Gold, Fire, Crystal, Gear, Shadow, Comic, Clear. The console styles show the button's letter or shape, also on the whole gamepad.
+- The size of the buttons (80 to 120) and how well they are seen (30 to 100) can be chosen there too.
+- The touch buttons are drawn again only when one is pressed, no longer with every move of a thumb.
+
 ## v0.2.9
 - Mali phones, against the black screen: the way our Fire Pro app does it, which has a picture on the same phone. No shortcuts for the depth buffer, no blending into formats the chip cannot blend, 8-bit screen buffers, the usual 64-bit picture format also on Low, and no frame generation (it was on when the screen stayed black).
 - Fixed: with the limit at 60 and frame generation off, the game stayed at 30 after the transformation film (since 0.2.6).
