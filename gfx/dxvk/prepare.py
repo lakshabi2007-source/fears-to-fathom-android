@@ -1980,6 +1980,24 @@ replace(DV, "    m_submissionQueue   (this) {\n",
 replace(GC, "    rsInfo.polygonMode            = state.rs.polygonMode();\n",
         "    rsInfo.polygonMode            = state.rs.polygonMode();\n    if (!m_pipeMgr->m_device->features().core.features.fillModeNonSolid)\n      rsInfo.polygonMode          = VK_POLYGON_MODE_FILL;\n")
 
+# Reading a texture on Mali. Every read is followed by "if nothing is bound here, take zero instead", and the condition is a vector
+# constant made of a specialization constant. Arm's shader compiler takes that vector for false: every read of two or more
+# channels gives zero, while a read of one channel (letters) works. Seen as a black GALVAN with nothing but texts on a
+# Mali-G720 (driver 49.1). Known from github.com/brayan6264/dxvk-mali-android (Mali-G77), DXVK-Sarek #36 and leegao's
+# bionic-vulkan-wrapper #93. The check is left out there: an empty slot has DXVK's own picture of zeros (dxvk_unbound.cpp).
+replace(DC, "  extern bool g_hpClipDistance, g_hpCullDistance;", "  extern bool g_hpNoBoundCheck, g_hpClipDistance, g_hpCullDistance;")
+replace(DV, "  bool g_hpClipDistance = true, g_hpCullDistance = true;\n", "  bool g_hpNoBoundCheck = false, g_hpClipDistance = true, g_hpCullDistance = true;\n")
+replace(DV, "    g_hpClipDistance = m_features.core.features.shaderClipDistance;\n",
+        "    g_hpClipDistance = m_features.core.features.shaderClipDistance;\n"
+        "    g_hpNoBoundCheck = m_properties.core.properties.vendorID == 0x13B5;\n"
+        "    if (g_hpNoBoundCheck) Logger::info(\"hp: Mali: textures are read without the bound check\");\n")
+t2 = (args.output / DC).read_text()
+t2, n = re.subn(r"(result|mergedResult)\.id = m_module\.opSelect\(getVectorTypeId\(\1\.type\),\n      emitBuildVector\(bound, result\.type\.ccount\)\.id, result\.id,",
+                r"if (g_hpNoBoundCheck) \1.id = result.id;\n    else \1.id = m_module.opSelect(getVectorTypeId(\1.type),\n      emitBuildVector(bound, result.type.ccount).id, result.id,", t2)
+if n != 3:
+    raise SystemExit("Patch mismatch: bound check: %d" % n)
+(args.output / DC).write_text(t2)
+
 # A colour format that this GPU cannot blend into (Mali: 32-bit floats): such a pipeline is not valid, and a mobile driver may
 # draw nothing with it. From our Fire Pro app (gfx/patches/10_adreno_perf.patch), which runs on a Mali-G720.
 replace(GC, "      if ((m_fsOut & (1 << i)) == 0)\n        omBlendAttachments[i].colorWriteMask = 0;\n",

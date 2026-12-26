@@ -20,6 +20,8 @@ Where parts come from (their own terms and notices stay in force for them)
    LICENSES/MIT-bloodframe.txt. It holds dxbc from DXVK (zlib), pe-parse (MIT) and volk (MIT).
    The model it runs is not included: MAKO FG by Eugenio Segala, CC BY-NC 4.0 (non-commercial use only), which the app
    downloads from its author's page when the player turns frame generation on; or the player's own Lossless Scaling.
+ - dxvk-mali-android (github.com/brayan6264/dxvk-mali-android, zlib) and DXVK-Sarek: no code, but the cause of black pictures on Mali
+   (textures read as zero because of DXVK's bound check).
  - FF7Recomp for Android (github.com/bhuiyah/ff7-recomp-android, GPL-3.0): no code, but two of its findings: small descriptor
    pools (gfx/dxvk/prepare.py) and handing a crash on to Android for its report (android/native/android_main.c, LastExits.java).
  - Cranelift, iced-x86, DXVK-Native, SDL3, libadrenotools, Turnip and others: THIRD_PARTY_NOTICES.md.

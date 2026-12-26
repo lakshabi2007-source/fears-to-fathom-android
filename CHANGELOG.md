@@ -1,5 +1,8 @@
 # Changelog
 
+## v0.3.1
+- Mali, the cause of the black screen with nothing but texts: Arm's shader compiler took DXVK's check "is a texture bound here?" for no at every read of more than one colour channel, so all pictures and most numbers of the 3D world were read as zero. Letters have one channel and were seen. The check is left out on Mali; an empty slot still gives zero. Known from dxvk-mali-android (github.com/brayan6264/dxvk-mali-android), DXVK-Sarek and bionic-vulkan-wrapper.
+
 ## v0.3.0
 - From FF7Recomp for Android (github.com/bhuiyah/ff7-recomp-android): smaller descriptor pools, because some graphics drivers clean a whole pool for every batch of work; and a crash is handed on to Android, so that the log shows why the app closed the last times and what the driver said.
 - Mali, still black in 0.2.9 (only texts are seen): when the picture is black, the log now says which drawing step turned black and whether its textures, shapes and numbers arrived (gfx/dxvk/hp_look.cpp). Shaders are no longer made in the background there, so nothing is left out.
