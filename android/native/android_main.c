@@ -42,6 +42,9 @@ const char *w64_current_hostfn(void);
 int w64_user32_mode(int i, int *w, int *h);
 
 int usf_unaligned_fault(void *ucontext);   /* unaligned.c */
+/* Android's own handlers: after our lines in the log the crash goes on to them, so that Android keeps a report with the message
+ * of the library that gave up (a graphics driver says there why). The launcher adds it to the log (LastExits.java). */
+static struct sigaction g_android_sa[32];
 static void on_fault(int sig, siginfo_t *si, void *uc)
 {
     if (sig == SIGBUS && si && si->si_code == BUS_ADRALN && uc && usf_unaligned_fault(uc)) return;
@@ -75,7 +78,14 @@ static void on_fault(int sig, siginfo_t *si, void *uc)
 #endif
     if (w64_teb) w64_backtrace(w64_cpu());
     fflush(stderr);
-    _exit(128 + sig);
+    static int once;
+    if (__atomic_exchange_n(&once, 1, __ATOMIC_ACQ_REL)) { for (;;) pause(); }   /* another thread is at it */
+    alarm(20);                                                                    /* (never hang here: SIGALRM ends it) */
+    const struct sigaction *o = sig > 0 && sig < 32 ? &g_android_sa[sig] : NULL;
+    if (o && (o->sa_flags & SA_SIGINFO) && o->sa_sigaction) o->sa_sigaction(sig, si, uc);
+    else if (o && !(o->sa_flags & SA_SIGINFO) && o->sa_handler != SIG_DFL && o->sa_handler != SIG_IGN) o->sa_handler(sig);
+    signal(sig, SIG_DFL);
+    raise(sig);                               /* waits until this handler is left: then the process ends by the signal itself */
 }
 
 /* DXVK (dxvk_queue.cpp): the driver has stopped the graphics chip's work for good. The game would stay on a frozen or black
@@ -523,11 +533,11 @@ __attribute__((visibility("default"))) int SDL_main(int argc, char *argv[])
         memset(&sa, 0, sizeof sa);
         sa.sa_sigaction = on_fault;
         sa.sa_flags = SA_SIGINFO | SA_ONSTACK;
-        sigaction(SIGSEGV, &sa, NULL);
-        sigaction(SIGBUS, &sa, NULL);
-        sigaction(SIGILL, &sa, NULL);
-        sigaction(SIGFPE, &sa, NULL);
-        sigaction(SIGABRT, &sa, NULL);
+        sigaction(SIGSEGV, &sa, &g_android_sa[SIGSEGV]);
+        sigaction(SIGBUS, &sa, &g_android_sa[SIGBUS]);
+        sigaction(SIGILL, &sa, &g_android_sa[SIGILL]);
+        sigaction(SIGFPE, &sa, &g_android_sa[SIGFPE]);
+        sigaction(SIGABRT, &sa, &g_android_sa[SIGABRT]);
     }
     if (!getenv("DXVK_CONFIG_FILE")) {
         const char *fe0 = getenv("W64_FPS_CAP");

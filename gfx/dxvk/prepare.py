@@ -2111,6 +2111,12 @@ for call, kind, size in (("      m_cmd->cmdDispatch(x, y, z);\n", "C", "x, y, z"
         "      const uint32_t hpT = hpTraceBegin(m_device.ptr(), m_cmd->hpExec(), '" + kind + "', " + size + ");\n" + call +
         "      hpTraceEnd(m_device.ptr(), m_cmd->hpExec(), hpT, m_state.cp.shaders.cs != nullptr ? m_state.cp.shaders.cs->debugName() : std::string(), std::string(), 0);\n")
 
+# ---- Descriptor pools of 512 sets, not 2048 ---
+# A pool is reset for every command list (about 8 a picture here), and some drivers clean its whole memory each time, however
+# little of it was used (found by FF7Recomp, github.com/bhuiyah/ff7-recomp-android, on Adreno's own driver: 23 % of the
+# process with pools of 10240 sets, 6 % with 1024). A command list that needs more takes a second pool, as before.
+replace("src/dxvk/dxvk_descriptor.cpp", "constexpr uint32_t MaxSets = 2048;", "constexpr uint32_t MaxSets = 512;")
+
 # ---- A black screen: which step is the first black one? (hp_look.cpp) ---
 shutil.copy2(here / "hp_look.h", args.output / "src/d3d11/hp_look.h")
 IM = "src/d3d11/d3d11_context_imm.cpp"

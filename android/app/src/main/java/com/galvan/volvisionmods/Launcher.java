@@ -350,6 +350,7 @@ public class Launcher extends Activity {
     private void copyRuntimeLog() {
         StringBuilder sb = new StringBuilder();
         appendDiagnosticHeader(sb);
+        LastExits.append(sb, this);
         File logFile = new File(userDir(this), "runtime.log");
         boolean hasLog = logFile.isFile() && logFile.length() > 0L;
         if (hasLog) {
@@ -374,6 +375,7 @@ public class Launcher extends Activity {
     private String buildExportLog() {
         StringBuilder sb = new StringBuilder(65536);
         appendDiagnosticHeader(sb);
+        LastExits.append(sb, this);
         File u = userDir(this);
         sb.append("\n=== runtime.log ===\n");
         appendTailFiltered(sb, new File(u, "runtime.log"), 2L * 1024L * 1024L, "export-log");
