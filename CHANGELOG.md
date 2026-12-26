@@ -1,5 +1,8 @@
 # Changelog
 
+## v0.3.2
+- Mali: frame generation can be turned on again. It was switched off in 0.2.9 as a suspect for the black screen, whose cause was another one (0.3.1). On a Mali-G720 it had started and made its pictures all along; how they look there is not tested yet.
+
 ## v0.3.1
 - Mali, the cause of the black screen with nothing but texts: Arm's shader compiler took DXVK's check "is a texture bound here?" for no at every read of more than one colour channel, so all pictures and most numbers of the 3D world were read as zero. Letters have one channel and were seen. The check is left out on Mali; an empty slot still gives zero. Known from dxvk-mali-android (github.com/brayan6264/dxvk-mali-android), DXVK-Sarek and bionic-vulkan-wrapper.
 
