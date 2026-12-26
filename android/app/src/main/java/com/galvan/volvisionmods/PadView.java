@@ -231,74 +231,65 @@ public class PadView extends View {
 
     private float ix, iy, is;                                    // the picture's middle and size
     private void bone(Canvas cv, float w, float... p) {          // a thick bent line
-        stroke.setStrokeWidth(w * is);
+        stroke.setStrokeWidth((w + 2 * grow) * is);
         Path a = new Path();
         a.moveTo(ix + p[0] * is, iy + p[1] * is);
         for (int i = 2; i < p.length; i += 2) a.lineTo(ix + p[i] * is, iy + p[i + 1] * is);
         cv.drawPath(a, stroke);
     }
-    private void dot(Canvas cv, float x, float y, float r) { cv.drawCircle(ix + x * is, iy + y * is, r * is, fill); }
-    private void ring(Canvas cv, float x, float y, float r, float w) { stroke.setStrokeWidth(w * is); cv.drawCircle(ix + x * is, iy + y * is, r * is, stroke); }
+    private void dot(Canvas cv, float x, float y, float r) { cv.drawCircle(ix + x * is, iy + y * is, (r + grow) * is, fill); }
+    private void ring(Canvas cv, float x, float y, float r, float w) { stroke.setStrokeWidth((w + 2 * grow) * is); cv.drawCircle(ix + x * is, iy + y * is, r * is, stroke); }
     private void arc(Canvas cv, float x, float y, float r, float w, float from, float sweep) {
-        stroke.setStrokeWidth(w * is);
+        stroke.setStrokeWidth((w + 2 * grow) * is);
         box(tmp, ix + x * is, iy + y * is, r * is, r * is);
         cv.drawArc(tmp, from, sweep, false, stroke);
     }
     private void slab(Canvas cv, float a, float b, float c, float d, float q) {
-        cv.drawRoundRect(ix + a * is, iy + b * is, ix + c * is, iy + d * is, q * is, q * is, fill);
+        cv.drawRoundRect(ix + (a - grow) * is, iy + (b - grow) * is, ix + (c + grow) * is, iy + (d + grow) * is, q * is, q * is, fill);
     }
 
     private int hole;                                            // the eyes and lines in a picture
-    /** an arm or a leg: thicker at one end */
-    private void limb(Canvas cv, float x0, float y0, float r0, float x1, float y1, float r1) {
-        float dx = x1 - x0, dy = y1 - y0, m = (float) Math.hypot(dx, dy), nx = -dy / m, ny = dx / m;
-        dot(cv, x0, y0, r0); dot(cv, x1, y1, r1);
-        fillPoly(cv, x0 + nx * r0, y0 + ny * r0, x1 + nx * r1, y1 + ny * r1, x1 - nx * r1, y1 - ny * r1, x0 - nx * r0, y0 - ny * r0);
+    private int inside;                                          // the ground inside a picture
+    private float grow;                                          // the same picture, so much thicker (the outline under it)
+    private void shape(Canvas cv, Path a) {
+        cv.drawPath(a, fill);
+        if (grow > 0) { stroke.setStrokeWidth(2 * grow * is); cv.drawPath(a, stroke); }
     }
-    /** our own hero's head, looking right: a helmet with a crest of three points and a slit to see through */
-    private void head(Canvas cv, float x, float y, float r) {
-        dot(cv, x, y, r);
-        fillPoly(cv, x + r * 0.95f, y - r * 0.1f, x + r * 0.8f, y + r * 0.95f, x + r * 0.1f, y + r * 1.02f);
-        fillPoly(cv, x + r * 0.5f, y - r * 0.86f, x - r * 1.5f, y - r * 1.9f, x - r * 0.7f, y - r * 0.6f);
-        fillPoly(cv, x - r * 0.4f, y - r * 0.9f, x - r * 2.3f, y - r * 0.95f, x - r * 0.9f, y - r * 0.05f);
-        fillPoly(cv, x - r * 0.8f, y - r * 0.5f, x - r * 2.1f, y + r * 0.2f, x - r * 0.7f, y + r * 0.6f);
-        fill.setColor(hole);
-        fillPoly(cv, x + r * 0.05f, y - r * 0.02f, x + r * 0.92f, y - r * 0.32f, x + r * 0.84f, y + r * 0.22f, x + r * 0.2f, y + r * 0.24f);
-        fill.setColor(stroke.getColor());
+
+    /** GALVAN's own: a glow, a bright edge and a dark green inside; the other styles: one colour */
+    private void emblem(Canvas cv, int icon, float cx, float cy, float r, boolean down) {
+        inside = 0xFF0B2A08;
+        grow = 0.26f; picture(cv, icon, cx, cy, r, 0x2E9BFF3A);
+        grow = 0.1f; picture(cv, icon, cx, cy, r, down ? 0xFFFFFFFF : 0xFFC4FF45);
+        grow = 0; picture(cv, icon, cx, cy, r, down ? 0xFF6FE02A : 0xFF2C9A16);
     }
 
     private void picture(Canvas cv, int icon, float cx, float cy, float r, int color) {
         ix = cx; iy = cy - r * 0.06f; is = r * (icon == ABILITY || icon == ABILITY2 || icon == TRANSFORM ? 0.62f : 0.59f);
         fill.setColor(color); stroke.setColor(color);
         hole = Color.alpha(color) < 255 ? color : Color.red(color) + Color.green(color) + Color.blue(color) < 300 ? 0xFFF4F4F4 : 0xFF14181C;
+        if (look.kind != PadLook.GLASS) inside = hole; else if (Color.alpha(color) == 255) hole = 0xFFC4FF45;
         switch (icon) {
-        case RUN:                                                // our own hero, a figure in armour with a crest
-            head(cv, 0.44f, -0.68f, 0.23f);
-            limb(cv, 0.26f, -0.36f, 0.2f, -0.02f, 0.14f, 0.13f);
-            limb(cv, 0.3f, -0.38f, 0.11f, 0.58f, -0.06f, 0.08f); limb(cv, 0.58f, -0.06f, 0.08f, 0.9f, -0.3f, 0.13f);
-            limb(cv, 0.16f, -0.42f, 0.11f, -0.28f, -0.38f, 0.08f); limb(cv, -0.28f, -0.38f, 0.08f, -0.46f, -0.02f, 0.13f);
-            limb(cv, 0.02f, 0.14f, 0.15f, 0.42f, 0.36f, 0.12f); limb(cv, 0.42f, 0.36f, 0.1f, 0.3f, 0.86f, 0.12f); fillPoly(cv, 0.2f, 0.78f, 0.66f, 0.98f, 0.18f, 0.98f);
-            limb(cv, -0.04f, 0.14f, 0.15f, -0.34f, 0.5f, 0.11f); limb(cv, -0.34f, 0.5f, 0.1f, -0.84f, 0.5f, 0.12f); fillPoly(cv, -0.76f, 0.6f, -1.02f, 0.18f, -0.96f, 0.58f);
-            fillPoly(cv, -1.08f, -0.62f, -0.4f, -0.68f, -0.4f, -0.58f); fillPoly(cv, -1.12f, -0.22f, -0.66f, -0.27f, -0.66f, -0.17f); fillPoly(cv, -1.02f, 0.14f, -0.5f, 0.1f, -0.5f, 0.19f);
+        case RUN:                                                // two arrow heads that fly, with a tail
+            fillPoly(cv, 0.24f, -0.74f, 0.56f, -0.74f, 1.06f, 0f, 0.56f, 0.74f, 0.24f, 0.74f, 0.66f, 0f);
+            fillPoly(cv, -0.36f, -0.74f, -0.04f, -0.74f, 0.46f, 0f, -0.04f, 0.74f, -0.36f, 0.74f, 0.06f, 0f);
+            fillPoly(cv, -1.02f, -0.5f, -0.4f, -0.56f, -0.26f, -0.36f); fillPoly(cv, -1.2f, 0f, -0.3f, -0.12f, -0.3f, 0.12f); fillPoly(cv, -1.02f, 0.5f, -0.4f, 0.56f, -0.26f, 0.36f);
             break;
-        case JUMP:
-            head(cv, 0.06f, -0.62f, 0.23f);
-            limb(cv, 0.02f, -0.28f, 0.2f, -0.06f, 0.18f, 0.13f);
-            limb(cv, 0.14f, -0.32f, 0.11f, 0.5f, -0.46f, 0.08f); limb(cv, 0.5f, -0.46f, 0.08f, 0.56f, -0.92f, 0.15f);
-            limb(cv, -0.12f, -0.32f, 0.11f, -0.46f, -0.08f, 0.08f); limb(cv, -0.46f, -0.08f, 0.08f, -0.66f, 0.26f, 0.13f);
-            limb(cv, 0f, 0.2f, 0.15f, 0.42f, 0.18f, 0.12f); limb(cv, 0.42f, 0.18f, 0.1f, 0.34f, 0.58f, 0.12f); fillPoly(cv, 0.24f, 0.52f, 0.66f, 0.7f, 0.24f, 0.72f);
-            limb(cv, -0.1f, 0.2f, 0.15f, -0.24f, 0.54f, 0.11f); limb(cv, -0.24f, 0.54f, 0.1f, -0.46f, 0.88f, 0.1f); fillPoly(cv, -0.38f, 0.9f, -0.58f, 1.1f, -0.56f, 0.8f);
-            for (int i = 0; i < 2; i++) bone(cv, 0.1f, -0.06f, 1.02f + i * 0.2f - 0.1f, 0.16f, 0.84f + i * 0.2f - 0.1f, 0.38f, 1.02f + i * 0.2f - 0.1f);
+        case JUMP:                                               // an arrow with wings that shoots up
+            fillPoly(cv, 0f, -1.1f, 0.56f, -0.3f, 0.22f, -0.38f, 0.22f, 0.36f, 0f, 0.56f, -0.22f, 0.36f, -0.22f, -0.38f, -0.56f, -0.3f);
+            fillPoly(cv, 0.4f, -0.08f, 1.08f, -0.44f, 0.9f, 0f, 1f, 0.1f, 0.4f, 0.46f); fillPoly(cv, -0.4f, -0.08f, -1.08f, -0.44f, -0.9f, 0f, -1f, 0.1f, -0.4f, 0.46f);
+            fillPoly(cv, 0f, 0.74f, 0.5f, 0.52f, 0.5f, 0.76f, 0f, 1.04f, -0.5f, 0.76f, -0.5f, 0.52f);
             break;
-        case ATTACK:                                             // an armoured fist that hits
-            limb(cv, -0.84f, 0.62f, 0.3f, -0.4f, 0.26f, 0.24f);
-            fillPoly(cv, -0.72f, -0.02f, -0.5f, -0.24f, -0.02f, 0.3f, -0.26f, 0.54f);
-            fillPoly(cv, -0.42f, -0.34f, -0.1f, -0.66f, 0.42f, -0.62f, 0.62f, -0.34f, 0.58f, 0.16f, 0.24f, 0.5f, -0.1f, 0.46f, -0.46f, 0.06f);
-            stroke.setColor(hole);
-            bone(cv, 0.07f, 0.02f, -0.34f, 0.62f, -0.3f); bone(cv, 0.07f, 0.02f, -0.08f, 0.62f, -0.04f); bone(cv, 0.07f, 0.02f, 0.18f, 0.5f, 0.2f);
-            bone(cv, 0.07f, -0.3f, -0.36f, 0.02f, -0.34f, 0.02f, 0.22f); bone(cv, 0.08f, -0.64f, -0.02f, -0.2f, 0.46f);
-            stroke.setColor(color);
-            fillPoly(cv, 0.74f, -0.5f, 1.06f, -0.84f, 0.88f, -0.4f); fillPoly(cv, 0.8f, -0.18f, 1.2f, -0.12f, 0.8f, -0.02f); fillPoly(cv, 0.72f, 0.24f, 1.04f, 0.5f, 0.6f, 0.38f); fillPoly(cv, 0.46f, -0.76f, 0.56f, -1.12f, 0.64f, -0.72f);
+        case ATTACK:                                             // three cuts of a claw
+            for (int i = -1; i < 2; i++) {
+                float x = i * 0.56f, m = i == 0 ? 1.12f : 0.9f;
+                Path a = new Path();
+                a.moveTo(ix + (x + 0.42f) * is, iy - m * is);
+                a.quadTo(ix + (x + 0.3f) * is, iy + 0.12f * is, ix + (x - 0.42f) * is, iy + m * is);
+                a.quadTo(ix + (x - 0.14f) * is, iy - 0.1f * is, ix + (x + 0.42f) * is, iy - m * is);
+                a.close();
+                shape(cv, a);
+            }
             break;
         case ABILITY:                                            // a ball of energy that swirls together
             dot(cv, 0.2f, 0.24f, 0.36f);
@@ -312,26 +303,35 @@ public class PadView extends View {
             fillPoly(cv, 0.28f, -0.92f, -0.5f, 0.14f, -0.04f, 0.14f, -0.26f, 0.98f, 0.54f, -0.18f, 0.08f, -0.18f);
             arc(cv, 0f, 0f, 0.98f, 0.12f, 130, 110); arc(cv, 0f, 0f, 0.98f, 0.12f, -50, 110);
             break;
-        case TRANSFORM:                                          // half a man, half something else, torn apart by a zigzag
-            fillPoly(cv, -0.12f, -0.74f, -0.3f, -0.98f, -0.34f, -0.74f, -0.62f, -0.84f, -0.56f, -0.56f, -0.76f, -0.5f, -0.62f, -0.26f, -0.62f, 0.2f, -0.42f, 0.6f, -0.14f, 0.82f,
-                    -0.2f, 0.5f, 0.02f, 0.26f, -0.2f, 0.04f, 0.02f, -0.24f, -0.18f, -0.46f);
-            fillPoly(cv, 0.1f, -0.7f, 0.42f, -0.78f, 0.62f, -1.12f, 0.68f, -0.62f, 1.08f, -0.6f, 0.78f, -0.26f, 1.02f, 0.02f, 0.72f, 0.12f, 0.6f, 0.44f, 0.24f, 0.92f, 0.02f, 0.86f,
-                    0f, 0.54f, 0.2f, 0.28f, 0f, 0.04f, 0.2f, -0.22f, 0f, -0.46f);
-            fill.setColor(hole);
-            fillPoly(cv, -0.5f, -0.18f, -0.26f, -0.22f, -0.22f, -0.12f, -0.46f, -0.08f);
-            fillPoly(cv, 0.26f, -0.02f, 0.4f, -0.3f, 0.72f, -0.42f, 0.6f, -0.06f);
-            fillPoly(cv, 0.12f, 0.5f, 0.22f, 0.44f, 0.28f, 0.54f, 0.36f, 0.42f, 0.42f, 0.5f, 0.52f, 0.34f, 0.4f, 0.62f, 0.14f, 0.66f);
-            fillPoly(cv, -0.42f, 0.36f, -0.2f, 0.34f, -0.22f, 0.42f, -0.4f, 0.43f);
-            fill.setColor(color);
+        case TRANSFORM: {                                        // a burst of energy with DNA in its middle
+            float[] p = new float[32];
+            for (int i = 0; i < 16; i++) {
+                double t = -Math.PI / 2 + i * Math.PI / 8;
+                float q = i % 2 == 1 ? 0.74f : i % 4 == 0 ? 1.18f : 0.98f;
+                p[2 * i] = q * (float) Math.cos(t); p[2 * i + 1] = q * (float) Math.sin(t);
+            }
+            fillPoly(cv, p);
+            if (grow > 0) break;
+            int f = fill.getColor(), k0 = stroke.getColor();
+            fill.setColor(inside); dot(cv, 0f, 0f, 0.62f);
+            stroke.setColor(hole == inside ? f : hole);
+            Path a = new Path(), b = new Path();
+            for (int i = 0; i <= 20; i++) {
+                float t = i / 20f, x = 0.2f * (float) Math.cos((t - 0.5) * Math.PI * 1.9 + Math.PI / 2), y = -0.46f + 0.92f * t, c = 0.9f, d = 0.42f;
+                float x1 = c * x - d * y, y1 = d * x + c * y, x2 = -c * x - d * y, y2 = -d * x + c * y;
+                if (i == 0) { a.moveTo(ix + x1 * is, iy + y1 * is); b.moveTo(ix + x2 * is, iy + y2 * is); }
+                else { a.lineTo(ix + x1 * is, iy + y1 * is); b.lineTo(ix + x2 * is, iy + y2 * is); }
+            }
+            stroke.setStrokeWidth(0.11f * is); cv.drawPath(a, stroke); cv.drawPath(b, stroke);
+            for (float y : new float[] { -0.3f, -0.18f, 0.18f, 0.3f }) bone(cv, 0.06f, -0.16f - 0.42f * y, -0.07f + 0.9f * y, 0.16f - 0.42f * y, 0.07f + 0.9f * y);
+            fill.setColor(f); stroke.setColor(k0);
             break;
-        case DODGE:
-            head(cv, 0.46f, -0.68f, 0.23f);
-            limb(cv, 0.5f, -0.34f, 0.2f, 0.34f, 0.16f, 0.13f);
-            limb(cv, 0.6f, -0.38f, 0.11f, 0.9f, -0.12f, 0.08f); limb(cv, 0.9f, -0.12f, 0.08f, 0.76f, 0.18f, 0.13f);
-            limb(cv, 0.4f, -0.36f, 0.11f, 0.12f, -0.1f, 0.08f); limb(cv, 0.12f, -0.1f, 0.08f, 0.3f, 0.06f, 0.11f);
-            limb(cv, 0.4f, 0.18f, 0.15f, 0.8f, 0.5f, 0.11f); limb(cv, 0.8f, 0.5f, 0.1f, 0.66f, 0.92f, 0.11f); fillPoly(cv, 0.58f, 0.86f, 1.02f, 1.04f, 0.56f, 1.04f);
-            limb(cv, 0.3f, 0.18f, 0.15f, 0.12f, 0.56f, 0.11f); limb(cv, 0.12f, 0.56f, 0.1f, -0.18f, 0.92f, 0.11f); fillPoly(cv, -0.24f, 0.84f, 0.12f, 1.04f, -0.28f, 1.04f);
-            for (int i = 0; i < 5; i++) { float y = -0.72f + i * 0.34f, a = new float[] { 0.02f, 0.14f, -0.08f, 0.02f, -0.1f }[i]; fillPoly(cv, -1.1f + (i % 2) * 0.16f, y, a, y - 0.08f, a, y + 0.08f); }
+        }
+        case DODGE:                                              // round the hit and on
+            arc(cv, 0f, 0.3f, 0.74f, 0.26f, 178, 150);
+            fillPoly(cv, 0.24f, -0.02f, 1.06f, -0.34f, 0.92f, 0.62f);
+            fillPoly(cv, 0f, -0.02f, 0.11f, 0.24f, 0.36f, 0.34f, 0.11f, 0.46f, 0f, 0.74f, -0.11f, 0.46f, -0.36f, 0.34f, -0.11f, 0.24f);
+            fillPoly(cv, -0.74f, 0.58f, -0.58f, 0.58f, -0.62f, 0.96f, -0.7f, 0.96f);
             break;
         case USE:
             ring(cv, -0.56f, -0.72f, 0.3f, 0.09f);
@@ -340,7 +340,7 @@ public class PadView extends View {
             bone(cv, 0.6f, 0.22f, 0.42f, 0.56f, 0.4f); bone(cv, 0.5f, 0.3f, 0.7f, 0.56f, 0.6f);
             bone(cv, 0.24f, -0.44f, 0.5f, 0.1f, 0.74f);
             fillPoly(cv, 0.16f, 0.98f, 0.8f, 0.84f, 0.88f, 1.16f, 0.24f, 1.3f);           // the cuff
-            stroke.setColor(hole); bone(cv, 0.08f, 0.1f, 0.96f, 0.86f, 0.79f); stroke.setColor(color);
+            if (grow == 0) { stroke.setColor(hole); bone(cv, 0.08f, 0.1f, 0.96f, 0.86f, 0.79f); stroke.setColor(color); }
             break;
         case LOCK:
             iy = cy; ring(cv, 0, 0, 0.66f, 0.19f); ring(cv, 0, 0, 0.24f, 0.16f);
@@ -376,7 +376,7 @@ public class PadView extends View {
     private void fillPoly(Canvas cv, float... p) {
         float[] q = new float[p.length];
         for (int i = 0; i < p.length; i++) q[i] = (i % 2 == 0 ? ix : iy) + p[i] * is;
-        cv.drawPath(poly(q), fill);
+        shape(cv, poly(q));
     }
 
     /* ---- the styles ---- */
@@ -550,7 +550,8 @@ public class PadView extends View {
             sign(cv, b.bind, b.cx, b.cy, b.r, dome || s == 0 || down ? c : look.signs == PadLook.PICTURES ? look.icon : s);
         } else {
             if (look.kind == PadLook.CLEAR) picture(cv, b.icon, b.cx + b.r * 0.03f, b.cy + b.r * 0.04f, b.r * 1.12f, 0xB0000000);     // (a shadow: seen on white too)
-            picture(cv, b.icon, b.cx, b.cy, look.kind == PadLook.CLEAR ? b.r * 1.12f : look.kind == PadLook.CUT || look.kind == PadLook.GEAR ? b.r * 0.86f : b.r, c);
+            if (look.kind == PadLook.GLASS && !small) emblem(cv, b.icon, b.cx, b.cy, b.r, down);
+            else picture(cv, b.icon, b.cx, b.cy, look.kind == PadLook.CLEAR ? b.r * 1.12f : look.kind == PadLook.CUT || look.kind == PadLook.GEAR ? b.r * 0.86f : b.r, c);
         }
         if (b.icon == PADKEY) return;
         if (edit && !styles && b.icon != STAR && b.icon != KEYS && b.icon != EDIT) word(cv, (small ? "" : b.label + ": ") + signName(b.bind), b.cx, b.cy + b.r * 1.26f, k * 12f, LINE);
@@ -616,6 +617,7 @@ public class PadView extends View {
                 t.r = Math.min(u * 0.47f, r.width() / 9.4f); t.cx = r.centerX() + (j - 1.5f) * r.width() * 0.235f; t.cy = r.top + u * 1f;
                 dress(t); face(cv, t, false);
                 if (signs) sign(cv, t.bind, t.cx, t.cy, t.r, look.kind == PadLook.DOME ? look.icon : signColor(t.bind));
+                else if (look.kind == PadLook.GLASS) emblem(cv, t.icon, t.cx, t.cy, t.r, false);
                 else picture(cv, t.icon, t.cx, t.cy, look.kind == PadLook.CUT || look.kind == PadLook.GEAR ? t.r * 0.86f : t.r, look.icon);
             }
             text.setTextSize(u * 0.42f); text.setColor(look == mine ? LINE : Color.WHITE);
