@@ -171,7 +171,7 @@ public class PadView extends View {
     private void dress(Btn b) {
         b.glass = new LinearGradient(0, b.cy - b.r, 0, b.cy + b.r, new int[] { look.top, look.mid, look.low }, new float[] { 0f, 0.5f, 1f }, Shader.TileMode.CLAMP);
         b.wheel = look.kind != PadLook.RAINBOW ? null : new SweepGradient(b.cx, b.cy, new int[] { 0xFF2E6BFF, 0xFFB52BFF, 0xFFFF2D6B, 0xFFFF8A1F, 0xFFF5F02A, 0xFF35E04A, 0xFF22D3E8, 0xFF2E6BFF }, null);
-        if (look.kind == PadLook.PLASMA) b.glass = new RadialGradient(b.cx, b.cy + b.r * 0.12f, b.r, new int[] { 0xE63BD414, 0xE61C7A0C, 0xEB0A2A08, 0xF0050B06 }, new float[] { 0f, 0.38f, 0.74f, 1f }, Shader.TileMode.CLAMP);
+        if (look.kind == PadLook.PLASMA) b.glass = new RadialGradient(b.cx, b.cy, b.r, new int[] { 0x1846FF2A, 0x2438E01C, 0x481C9A10, 0x8C0B4A08 }, new float[] { 0f, 0.5f, 0.8f, 1f }, Shader.TileMode.CLAMP);
         if (look.kind == PadLook.DOME) {                          // the four coloured ones
             int c = signColor(b.bind);
             if (c != 0) b.glass = new LinearGradient(0, b.cy - b.r, 0, b.cy + b.r, new int[] { mix(c, 0xFFFFFFFF, 0.35f), c, mix(c, 0xFF000000, 0.5f) }, new float[] { 0f, 0.45f, 1f }, Shader.TileMode.CLAMP);
@@ -267,6 +267,23 @@ public class PadView extends View {
         shape(cv, a);
     }
 
+    /** TRANSFORM's own ring: a dial of green and black pieces, target marks inside */
+    private void dial(Canvas cv, float x, float y, float r, float w, boolean down) {
+        for (int i = 2; i > 0; i--) edge(cv, x, y, r * 0.8f, 0xFF62FF1E, 24, w * 5f * i);
+        edge(cv, x, y, r * 0.9f, 0xFF090B0A, 235, w * 13f);
+        for (int i = 0; i < 12; i++) {
+            sweep(cv, x, y, r * 0.9f, 0xFF62FF1E, 60, w * 10f, i * 30 + 6, 18);
+            sweep(cv, x, y, r * 0.9f, down ? 0xFFFFFFFF : i % 3 == 0 ? 0xFFB6FF5A : 0xFF49C81A, 255, w * 6.4f, i * 30 + 8, 14);
+        }
+        edge(cv, x, y, r * 0.99f, 0xFF3C4245, 255, w * 1.6f); edge(cv, x, y, r * 0.78f, 0xFF8CFF2E, 230, w * 1.8f);
+        sweep(cv, x, y, r * 0.99f, 0xFFB9C2C4, 190, w * 1.6f, 205, 75);
+        for (int i = 0; i < 4; i++) {
+            double t = Math.toRadians(i * 90); float c = (float) Math.cos(t), s = (float) Math.sin(t);
+            stroke.setColor(0xFFF4FFEA); stroke.setAlpha(235); stroke.setStrokeWidth(w * 5f);
+            cv.drawLine(x + c * r * 0.66f, y + s * r * 0.66f, x + c * r * 0.75f, y + s * r * 0.75f, stroke);
+        }
+    }
+
     /** PLASMA: a white picture that shines green */
     private void emblem(Canvas cv, int icon, float cx, float cy, float r, boolean down) {
         for (int i = 5; i > 0; i--) { grow = 0.05f * i; picture(cv, icon, cx, cy, r, down ? 0x24FFFFFF : 0x206BFF1E); }
@@ -274,7 +291,7 @@ public class PadView extends View {
     }
 
     private void picture(Canvas cv, int icon, float cx, float cy, float r, int color) {
-        ix = cx; iy = cy - r * 0.06f; is = r * (icon == ABILITY || icon == ABILITY2 || icon == TRANSFORM ? 0.62f : 0.59f);
+        ix = cx; iy = cy - r * 0.06f; is = r * (icon == TRANSFORM && look.kind == PadLook.PLASMA ? 0.5f : icon == ABILITY || icon == ABILITY2 || icon == TRANSFORM ? 0.62f : 0.59f);
         fill.setColor(color); stroke.setColor(color);
         hole = Color.alpha(color) < 255 ? color : Color.red(color) + Color.green(color) + Color.blue(color) < 300 ? 0xFFF4F4F4 : 0xFF14181C;
         switch (icon) {
@@ -467,13 +484,10 @@ public class PadView extends View {
             sweep(cv, x, y, r * 0.97f, 0xFFB6F59A, 170, k * 1.3f, 152, 236);
             sweep(cv, x, y - r * 0.32f, r * 1.12f, 0xFFD8D8DC, 120, k * 1.8f, 62, 56);
             break;
-        case PadLook.PLASMA:                                     // plasma that lives behind glass, in black metal with cuts of light
-            ix = x; iy = y; is = r; grow = 0; fill.setColor(0x4CB6FF5A);
-            for (int i = 0; i < 5; i++) {
-                double t = Math.toRadians(i * 72 + b.icon * 29), q = t + 0.75;
-                blade(cv, (float) Math.cos(t) * 0.86f, (float) Math.sin(t) * 0.86f, (float) Math.cos(q) * 0.62f, (float) Math.sin(q) * 0.62f, (float) Math.cos(q + 0.4) * 0.16f, (float) Math.sin(q + 0.4) * 0.16f, 0.045f);
-            }
-            fill.setColor(0xFFFFFFFF); fill.setAlpha(down ? 60 : 30); cv.drawPath(b.gloss, fill);
+        case PadLook.PLASMA:                                     // clear glass in black metal with cuts of light
+            fill.setColor(0xFFFFFFFF); fill.setAlpha(down ? 60 : 44); cv.drawPath(b.gloss, fill);      // the light on the glass
+            ix = x; iy = y; is = r; grow = 0; fill.setColor(0x60FFFFFF); blade(cv, -0.5f, 0.58f, 0f, 0.86f, 0.5f, 0.58f, 0.035f);
+            if (b.icon == TRANSFORM) { dial(cv, x, y, r, w, down); break; }
             for (int i = 3; i > 0; i--) edge(cv, x, y, r * 0.86f, 0xFF62FF1E, 18, w * 5f * i);
             edge(cv, x, y, r * 0.95f, 0xFF0B0D0E, 255, w * 9f); edge(cv, x, y, r * 0.99f, 0xFF3C4245, 255, w * 1.6f); edge(cv, x, y, r * 0.87f, 0xFF2A3032, 255, w * 1.4f);
             sweep(cv, x, y, r * 0.98f, 0xFFB9C2C4, 190, w * 1.6f, 205, 75);

@@ -1,7 +1,7 @@
 # Changelog
 
 ## v0.3.0
-- A new look for the touch buttons: black metal with green plasma inside and sharp white pictures that glow (claw cuts, flying arrows, DNA).
+- A new look for the touch buttons: clear glass in black metal, with sharp white pictures that glow green (claw cuts, flying arrows); TRANSFORM is a dial with DNA.
 - A CUSTOMIZE button (a pencil at the top): style, size, visibility, moving the buttons and choosing what each one presses. Holding the star still works too.
 - 15 styles for the touch buttons, chosen inside the game (CUSTOMIZE, then STYLE): GALVAN, Glass, Xbox 360, PS4, Switch, RGB Pro, Purple Pro, Neon, Flat, Gold, Fire, Crystal, Shadow, Comic, Clear. The console styles show the button's letter or shape, also on the whole gamepad.
 - The size of the buttons (80 to 120) and how well they are seen (30 to 100) can be chosen there too.
