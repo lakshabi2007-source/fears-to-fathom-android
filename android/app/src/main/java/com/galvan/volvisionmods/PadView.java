@@ -18,7 +18,7 @@ import android.view.View;
 
 /**
  * GALVAN's touch controls, all drawn by code. Shadow Xavier's layout: round buttons with a picture and the action's name, in
- * the style the player chose (PadLook: hold the star, STYLE). Each one presses a gamepad button or a key (the player can change which, and move it: hold the star).
+ * the style the player chose (PadLook: hold the star, STYLE). Each one presses a gamepad button or a key (the player can change which, and move it: the pencil, or hold the star).
  * The star switches to a whole gamepad and back. The two sticks are not drawn: a thumb put down anywhere on the left half
  * (not on a button) moves, on the right half looks; the stick's middle is where the thumb came down and follows it when it
  * goes too far. A thumb that holds a button on the right half can look around too. A short tap on a free place is a mouse
@@ -37,7 +37,7 @@ public class PadView extends View {
         KEY | 'G', KEY | 'T', KEY | '1', KEY | '2', KEY | '3', KEY | '4', KEY | 0x1B };
     private static String bindName(int b) { for (int i = 0; i < BINDS.length; i++) if (BINDS[i] == b) return BIND_NAMES[i]; return "?"; }
 
-    private static final int USE = 0, MINUS = 1, STAR = 2, MENU = 3, LOCK = 4, JUMP = 5, ATTACK = 6, ABILITY = 7, TRANSFORM = 8, DODGE = 9, RUN = 10, PADKEY = 11, ABILITY2 = 12, KEYS = 13;
+    private static final int USE = 0, MINUS = 1, STAR = 2, MENU = 3, LOCK = 4, JUMP = 5, ATTACK = 6, ABILITY = 7, TRANSFORM = 8, DODGE = 9, RUN = 10, PADKEY = 11, ABILITY2 = 12, KEYS = 13, EDIT = 14;
     private static final class Btn {
         final String label; final int icon, bind0; final float px, py, pr;      // place in the 1088 x 540 design
         int bind; float cx, cy, r; Shader glass, wheel; Path gloss;              // round ones
@@ -48,7 +48,7 @@ public class PadView extends View {
 
     private final Btn[] round = {
         new Btn("USE", USE, Y, 81, 109, 36), new Btn("", MINUS, BACK, 470, 40, 21), new Btn("", STAR, 0, 544, 40, 24), new Btn("", MENU, START, 618, 40, 21),
-        new Btn("", KEYS, 0, 686, 40, 21),
+        new Btn("", KEYS, 0, 686, 40, 21), new Btn("", EDIT, 0, 754, 40, 21),
         new Btn("LOCK ON", LOCK, RS, 885, 74, 34), new Btn("JUMP", JUMP, A, 990, 174, 54), new Btn("ATTACK", ATTACK, X, 868, 264, 61),
         new Btn("ABILITY", ABILITY, LT, 1007, 295, 44), new Btn("ABILITY 2", ABILITY2, Y, 777, 190, 40),
         new Btn("TRANSFORM", TRANSFORM, RB, 765, 384, 59),
@@ -162,7 +162,7 @@ public class PadView extends View {
     /** a round button's place: the player's, or the design's (measured from the nearer side of the screen) */
     private void place(Btn b, int w, int h) {
         b.r = b.pr * k * size / 100f;
-        float x = b.px < 300 ? b.px * k : b.px > 700 ? w - (1088 - b.px) * k : w / 2f + (b.px - 544) * k;
+        float x = b.px < 300 ? b.px * k : b.px > 760 ? w - (1088 - b.px) * k : w / 2f + (b.px - 544) * k;
         b.cx = prefs.getFloat("pad_x_" + b.icon, x / w) * w;
         b.cy = prefs.getFloat("pad_y_" + b.icon, b.py * k / h) * h;
         dress(b);
@@ -328,6 +328,10 @@ public class PadView extends View {
             bone(cv, 0.15f, -0.4f, 0.36f, 0.4f, 0.36f);
             break;
         }
+        case EDIT:                                               // a pencil
+            iy = cy; bone(cv, 0.42f, 0.42f, -0.42f, -0.3f, 0.3f);
+            fillPoly(cv, -0.8f, 0.8f, -0.62f, 0.14f, -0.14f, 0.62f);
+            break;
         case STAR: {
             float[] p = new float[20];
             iy = cy;
@@ -521,7 +525,8 @@ public class PadView extends View {
             picture(cv, b.icon, b.cx, b.cy, look.kind == PadLook.CLEAR ? b.r * 1.12f : look.kind == PadLook.CUT || look.kind == PadLook.GEAR ? b.r * 0.86f : b.r, c);
         }
         if (b.icon == PADKEY) return;
-        if (edit && !styles && b.icon != STAR && b.icon != KEYS) word(cv, (small ? "" : b.label + ": ") + signName(b.bind), b.cx, b.cy + b.r * 1.26f, k * 12f, LINE);
+        if (edit && !styles && b.icon != STAR && b.icon != KEYS && b.icon != EDIT) word(cv, (small ? "" : b.label + ": ") + signName(b.bind), b.cx, b.cy + b.r * 1.26f, k * 12f, LINE);
+        else if (b.icon == EDIT) word(cv, "CUSTOMIZE", b.cx, b.cy + b.r * 1.4f, k * 9.5f, 0xFFF2F2F2);
         else if (!small) word(cv, b.label, b.cx, b.cy + b.r * 1.26f, k * Math.max(9.5f, b.r / k * 0.25f), 0xFFF2F2F2);
     }
 
@@ -606,7 +611,7 @@ public class PadView extends View {
         if (hint) {
             word(cv, "Drag here to move", getWidth() * 0.3f, getHeight() * 0.46f, u * 0.46f, LINE);
             word(cv, "Drag here to look", getWidth() * 0.575f, getHeight() * 0.46f, u * 0.46f, LINE);
-            word(cv, "Star: all buttons.  Hold it: style, size, move and change buttons", getWidth() * 0.5f, u * 1.95f, u * 0.32f, LINE);
+            word(cv, "Star: all buttons.  Pencil: style, size, move and change buttons", getWidth() * 0.5f, u * 1.95f, u * 0.32f, LINE);
         }
         for (Btn b : round) if (!full || b.label.isEmpty()) drawRound(cv, b, isDown(b));
         if (full && look.signs != PadLook.PICTURES) plate(cv);
@@ -694,6 +699,7 @@ public class PadView extends View {
             dress(drag);
         } else if ((a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) && drag != null) {
             if (dragged) prefs.edit().putFloat("pad_x_" + drag.icon, drag.cx / getWidth()).putFloat("pad_y_" + drag.icon, drag.cy / getHeight()).apply();
+            else if (a == MotionEvent.ACTION_UP && drag.icon == EDIT) { edit = false; setAlpha(seen / 100f); }
             else if (a == MotionEvent.ACTION_UP && drag.icon != KEYS) pick = drag;
             drag = null;
         }
@@ -755,6 +761,7 @@ public class PadView extends View {
             owner.remove(id);
             if (h != null) {
                 if (h.icon == STAR) { removeCallbacks(holdStar); full = !full; }
+                if (h.icon == EDIT) { holdStar.run(); return true; }
                 if (h.icon == KEYS && getContext() instanceof WdActivity) ((WdActivity) getContext()).typing();
                 if ((h.bind & KEY) != 0 && !isDown(h)) WdActivity.nativeKey(h.bind & 0xFF, false);
             }
