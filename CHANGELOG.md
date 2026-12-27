@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.3.3
+- An imported graphics driver that crashes the game, or stops: the launcher offers the built-in Turnip or the system's driver for the next start. The imported one stays in the list. (The idea: Ultimate_Spider_Man_Android.)
+- Processors before ARMv8.4 (Cortex-A55, A76, A78: Dimensity 6300, 7050, 8100, Snapdragon 7 Gen 1 and others): no address test before each ordered access to memory any more; the few that are not aligned are repaired when they happen, as on newer processors since 0.2. Not tested on such a phone yet. Their translated code is made again at the first start. (The idea: outlast-re.)
+- Touch controls: each button has its own size (pencil, then tap the button), and GRID places buttons on a grid. On GREEN PAD a tap changes a part's size. (The idea: Grand Theft Auto 2 Recompiled for Android.)
+
 ## v0.3.2
 - Mali: frame generation can be turned on again. It was switched off in 0.2.9 as a suspect for the black screen, whose cause was another one (0.3.1). On a Mali-G720 it had started and made its pictures all along; how they look there is not tested yet.
 

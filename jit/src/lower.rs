@@ -212,7 +212,7 @@ pub struct Opts {
     /// Accesses through registers that point into the function's own stack frame need no ordering (as with RSP).
     pub stack: bool,
     /// FEAT_LSE2: ordered loads and stores work at every address inside 16 bytes; the rest faults and is done by
-    /// runtime/src/unaligned.c. No address test before each access.
+    /// runtime/src/unaligned.c. No address test before each access. (Since 0.3.3 also without LSE2, from ARMv8.1 on: `host`.)
     pub lse2: bool,
     /// Calls between translated functions hand over rsp, rcx, rdx, r8, r9 in registers (x1 - x5), and rax, rsp and the return
     /// address come back in x1 - x3. `SeCpu` has them too, as always: only the wait for the value just stored is saved.
@@ -235,7 +235,9 @@ impl Opts {
                 track: v & 1 != 0,
                 links,
                 stack: v & 4 != 0,
-                lse2: v & 8 != 0 && host_arm64_caps() & 8 != 0,
+                // Processors before LSE2 (Cortex-A55, A76, A78) fault at every address that is not aligned, not only across 16
+                // bytes: more instructions come to unaligned.c, each once, and are plain ones from then on.
+                lse2: v & 8 != 0 && host_arm64_caps() & (8 | 1) != 0,
                 // (x86-64 has no convention with four results in registers; there it is only the test machine.)
                 regs: v & 16 != 0 && links && cfg!(target_arch = "aarch64"),
             }

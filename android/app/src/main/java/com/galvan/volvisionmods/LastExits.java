@@ -28,6 +28,16 @@ final class LastExits {
             }
         } catch (Exception e) { sb.append("(not known: ").append(e).append(")\n"); }
     }
+    /** Did the game (not the launcher) crash in native code since then? */
+    static boolean gameCrashedSince(Context c, long t) {
+        if (Build.VERSION.SDK_INT < 30) return false;
+        try {
+            ActivityManager am = (ActivityManager) c.getSystemService(Context.ACTIVITY_SERVICE);
+            for (ApplicationExitInfo e : am.getHistoricalProcessExitReasons(c.getPackageName(), 0, 5))
+                if (e.getTimestamp() > t && e.getReason() == ApplicationExitInfo.REASON_CRASH_NATIVE && String.valueOf(e.getProcessName()).endsWith(":game")) return true;
+        } catch (Exception ignored) { }
+        return false;
+    }
     private static byte[] read(InputStream in) throws java.io.IOException {
         ByteArrayOutputStream o = new ByteArrayOutputStream();
         byte[] b = new byte[16384];

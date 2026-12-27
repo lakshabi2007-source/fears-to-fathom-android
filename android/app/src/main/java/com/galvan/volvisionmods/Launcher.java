@@ -805,10 +805,38 @@ public class Launcher extends Activity {
             updateSettingButtons();
         }
         File stopped = new File(userDir(this), "gpu_stopped.txt");
-        if (stopped.exists() && stopped.delete()) {
+        boolean dead = stopped.exists() && stopped.delete();
+        if (dead && VulkanDriverManager.findSelected(this, sp) != null) otherDriver(sp);
+        else if (dead) {
             new android.app.AlertDialog.Builder(this).setTitle(R.string.gpu_stopped_title).setMessage(R.string.gpu_stopped)
                 .setPositiveButton(android.R.string.ok, null).show();
         }
+    }
+
+    @Override protected void onPostResume() {
+        super.onPostResume();
+        ui.removeCallbacks(lookForCrash);
+        ui.postDelayed(lookForCrash, 1500);                      // (Android needs a moment to write down why the game ended)
+    }
+    @Override protected void onPause() { ui.removeCallbacks(lookForCrash); super.onPause(); }
+    private static final String PREF_DRIVER_TRY = "vk_driver_try";     // when the game was last started with an imported driver
+    private final Runnable lookForCrash = () -> {
+        SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
+        long t = p.getLong(PREF_DRIVER_TRY, 0);
+        if (t > 0 && !isFinishing() && VulkanDriverManager.findSelected(this, p) != null && LastExits.gameCrashedSince(this, t)) otherDriver(p);
+    };
+    /** The game crashed, or the driver stopped, with an imported driver: offer the others. It stays in the list. (The idea: Ultimate_Spider_Man_Android.) */
+    private void otherDriver(SharedPreferences p) {
+        VulkanDriverManager.CustomDriver cd = VulkanDriverManager.findSelected(this, p);
+        p.edit().remove(PREF_DRIVER_TRY).apply();
+        new android.app.AlertDialog.Builder(this).setTitle(R.string.drv_crash_title).setMessage(getString(R.string.drv_crash, cd != null ? cd.name : "?"))
+            .setPositiveButton(R.string.drv_crash_turnip, (d, w) -> useDriver("turnip"))
+            .setNeutralButton(R.string.drv_crash_system, (d, w) -> useDriver("system"))
+            .setNegativeButton(R.string.drv_crash_keep, null).show();
+    }
+    private void useDriver(String mode) {
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(VulkanDriverManager.PREF_DRIVER_MODE, mode).apply();
+        updateSettingButtons();
     }
 
     private void refresh() {
@@ -905,7 +933,9 @@ public class Launcher extends Activity {
             i.putExtra("vk_dir", cd.dirPath);
             i.putExtra("vk_lib", cd.libName);
             i.putExtra("vk_name", cd.name);
+            p.edit().putLong(PREF_DRIVER_TRY, System.currentTimeMillis()).commit();
         } else {
+            p.edit().remove(PREF_DRIVER_TRY).apply();
             i.putExtra("vk_driver", p.getString(VulkanDriverManager.PREF_DRIVER_MODE, "auto"));
         }
         startActivity(i);

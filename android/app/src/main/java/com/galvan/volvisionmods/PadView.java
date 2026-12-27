@@ -75,7 +75,7 @@ public class PadView extends View {
     private int size, seen;
 
     private static int next(int[] a, int v) { for (int i = 0; i < a.length; i++) if (a[i] == v) return a[(i + 1) % a.length]; return a[0]; }
-    private static final int[] SIZES = { 100, 110, 120, 80, 90 }, SEEN = { 100, 80, 60, 45, 30 };
+    private static final int[] SIZES = { 100, 110, 120, 80, 90 }, OWN = { 100, 115, 130, 145, 70, 85 }, SEEN = { 100, 80, 60, 45, 30 };
 
     /* GREEN PAD: where its parts are, and half their size */
     private final PadWhole whole = new PadWhole();
@@ -113,7 +113,8 @@ public class PadView extends View {
     private void refresh() { knobs(); invalidate(); }
 
     /* moving buttons, choosing what they press, choosing the style */
-    private boolean edit, dragged, styles;
+    private boolean edit, dragged, styles, grid;
+    private float freeX, freeY;                                  // where the finger has the button, before the grid
     private Btn drag, pick;
     private float dragX, dragY;
     private final Runnable holdStar = () -> { release(); edit = true; styles = false; if (!isPad()) full = false; drag = pick = null; part = -1; setAlpha(1f); refresh(); };
@@ -174,6 +175,7 @@ public class PadView extends View {
         String chosen = prefs.getString("pad_look", "");
         for (PadLook l : PadLook.ALL) if (l.name.equals(chosen)) look = l;
         full = isPad();
+        grid = prefs.getBoolean("pad_grid", false);
         size = prefs.getInt("pad_size", 100); seen = prefs.getInt("pad_seen", 100);
         setAlpha(seen / 100f);
         for (Btn b : round) b.bind = prefs.getInt("pad_bind_" + b.icon, b.bind0);
@@ -205,11 +207,16 @@ public class PadView extends View {
             px = b.icon == MINUS ? 472 : b.icon == STAR ? 544 : b.icon == MENU ? 616 : b.icon == KEYS ? 682 : 742;
             py = 52; pr = b.icon == KEYS || b.icon == EDIT ? 23 : 29;
         }
-        b.r = pr * k * size / 100f;
+        b.r = pr * k * size / 100f * own(b) / 100f;
         b.cx = prefs.getFloat("pad_x_" + b.icon, side(px, w) / w) * w;
         b.cy = prefs.getFloat("pad_y_" + b.icon, py * k / h) * h;
         dress(b);
     }
+    /** this button's own size in percent */
+    private int own(Btn b) { return prefs.getInt("pad_r_" + b.icon, 100); }
+    private float step() { return 18 * k; }
+    /** a place on the grid (when it is on), not over the screen's edge */
+    private float snap(float v, float r, float end) { if (grid) v = Math.round(v / step()) * step(); return Math.max(r, Math.min(end - r, v)); }
     private void dress(Btn b) {
         b.glass = new LinearGradient(0, b.cy - b.r, 0, b.cy + b.r, new int[] { look.top, look.mid, look.low }, new float[] { 0f, 0.5f, 1f }, Shader.TileMode.CLAMP);
         if (look.kind == PadLook.PLASMA) b.glass = new RadialGradient(b.cx, b.cy, b.r, new int[] { 0x1846FF2A, 0x2438E01C, 0x481C9A10, 0x8C0B4A08 }, new float[] { 0f, 0.5f, 0.8f, 1f }, Shader.TileMode.CLAMP);
@@ -261,7 +268,8 @@ public class PadView extends View {
     private void placeWhole(int w, int h) {
         for (int i = 0; i < PadWhole.COUNT; i++) {
             float[] a = PadWhole.AT[i];
-            ww[i] = a[2] * k * size / 100f; wh[i] = a[3] * k * size / 100f;
+            float q = k * size / 100f * prefs.getInt("whole_r_" + i, 100) / 100f;
+            ww[i] = a[2] * q; wh[i] = a[3] * q;
             wx[i] = prefs.getFloat("whole_x_" + i, side(a[0], w) / w) * w;
             wy[i] = prefs.getFloat("whole_y_" + i, (a[1] < 270 ? a[1] * k : h - (540 - a[1]) * k) / h) * h;
             if (i < 10) box(pad[i].box, wx[i], wy[i], ww[i], wh[i]);
@@ -624,8 +632,17 @@ public class PadView extends View {
         float c = cell(), x0 = getWidth() / 2f - c * COLS / 2, y0 = getHeight() * 0.26f, row = c * 0.86f;
         r.set(x0 + (i % COLS) * c + c * 0.06f, y0 + (i / COLS) * row + c * 0.05f, x0 + (i % COLS + 1) * c - c * 0.06f, y0 + (i / COLS + 1) * row - c * 0.05f);
     }
-    /** 0 RESET, 1 STYLE, 2 SIZE, 3 SEEN, 4 DONE */
-    private void chipBox(int i, RectF r) { box(r, getWidth() / 2f + (i - 2) * 3.3f * u, full && !styles ? u * 5f : getHeight() - u * 0.62f, u * 1.55f, u * 0.48f); }     // (GREEN PAD has L3 and R3 at the bottom)
+    /** SMALLER, the size, BIGGER, DONE: under the keys */
+    private void ownBox(int i, RectF r) { box(r, getWidth() / 2f + (i - 1.5f) * 3.6f * u, getHeight() * 0.92f, u * 1.6f, u * 0.5f); }
+    private void resize(Btn b, int by) {
+        prefs.edit().putInt("pad_r_" + b.icon, Math.max(60, Math.min(160, own(b) + by))).apply();
+        place(b, getWidth(), getHeight());
+    }
+    /** 0 RESET, 1 STYLE, 2 SIZE, 3 SEEN, 4 GRID, 5 DONE */
+    private void chipBox(int i, RectF r) {
+        if (full && !styles) box(r, getWidth() / 2f + (i - 2.5f) * 2.5f * u, u * 2.46f, u * 1.19f, u * 0.46f);      // (GREEN PAD: free only between the shoulder buttons)
+        else box(r, getWidth() / 2f + (i - 2.5f) * 3.3f * u, getHeight() - u * 0.62f, u * 1.55f, u * 0.48f);
+    }
     private void chip(Canvas cv, RectF r, String s, float size, boolean on) {
         fill.setColor(on ? 0xFF2E7D16 : 0xFF14181C);
         cv.drawRoundRect(r.left, r.top, r.right, r.bottom, u * 0.16f, u * 0.16f, fill);
@@ -642,17 +659,30 @@ public class PadView extends View {
             word(cv, n + " presses:", getWidth() / 2f, getHeight() * 0.13f, u * 0.6f, Color.WHITE);
             word(cv, "first 16: gamepad buttons, the others: keyboard keys", getWidth() / 2f, getHeight() * 0.2f, u * 0.34f, LINE);
             for (int i = 0; i < BINDS.length; i++) { cellBox(i, tmp); chip(cv, tmp, BIND_NAMES[i], u * 0.4f, BINDS[i] == pick.bind); }
+            String[] own = { "SMALLER", "SIZE " + own(pick), "BIGGER", "DONE" };
+            for (int i = 0; i < 4; i++) { ownBox(i, tmp); chip(cv, tmp, own[i], u * 0.4f, i == 3); }
+            cellBox(0, tmp);                                     // the button itself, left of the keys
+            float x = pick.cx, y = pick.cy, r = pick.r;
+            pick.cx = tmp.left / 2f; pick.cy = getHeight() / 2f; pick.r = Math.min(r, tmp.left * 0.46f); dress(pick);
+            drawRound(cv, pick, false);
+            pick.cx = x; pick.cy = y; pick.r = r; dress(pick);
             return;
         }
-        if (styles) { fill.setColor(0xFF000000); fill.setAlpha(150); cv.drawRect(0, 0, getWidth(), getHeight(), fill); drawStyles(cv); chipBox(4, tmp); chip(cv, tmp, "DONE", u * 0.44f, true); return; }
+        if (styles) { fill.setColor(0xFF000000); fill.setAlpha(150); cv.drawRect(0, 0, getWidth(), getHeight(), fill); drawStyles(cv); chipBox(5, tmp); chip(cv, tmp, "DONE", u * 0.44f, true); return; }
+        if (grid) {
+            stroke.setColor(LINE); stroke.setAlpha(46); stroke.setStrokeWidth(k);
+            for (float x = step(); x < getWidth(); x += step()) cv.drawLine(x, 0, x, getHeight(), stroke);
+            for (float y = step(); y < getHeight(); y += step()) cv.drawLine(0, y, getWidth(), y, stroke);
+        }
         int layer = cv.saveLayerAlpha(0, 0, getWidth(), getHeight(), seen * 255 / 100);
         for (Btn b : round) if (!full || b.label.isEmpty()) drawRound(cv, b, b == drag);
         if (full) drawWhole(cv);
         cv.restoreToCount(layer);
         word(cv, "Drag a button to move it", getWidth() * (full ? 0.5f : 0.33f), getHeight() * (full ? 0.58f : 0.44f), u * 0.46f, Color.WHITE);
-        if (!full) word(cv, "Tap a button to choose what it presses", getWidth() * 0.33f, getHeight() * 0.52f, u * 0.46f, Color.WHITE);
-        String[] chips = { "RESET", "STYLE", "SIZE " + size, "VISIBLE " + seen, "DONE" };
-        for (int i = 0; i < 5; i++) { chipBox(i, tmp); chip(cv, tmp, chips[i], u * 0.4f, i == 4 || i == 1); }
+        if (!full) word(cv, "Tap a button: its size and what it presses", getWidth() * 0.33f, getHeight() * 0.52f, u * 0.46f, Color.WHITE);
+        else word(cv, "Tap a button to change its size", getWidth() * 0.5f, getHeight() * 0.65f, u * 0.4f, Color.WHITE);
+        String[] chips = { "RESET", "STYLE", "SIZE " + size, "VISIBLE " + seen, grid ? "GRID ON" : "GRID OFF", "DONE" };
+        for (int i = 0; i < 6; i++) { chipBox(i, tmp); chip(cv, tmp, chips[i], u * (full ? 0.36f : 0.4f), i == 5 || i == 1 || (i == 4 && grid)); }
     }
     private void editTouch(MotionEvent e) {
         int a = e.getActionMasked();
@@ -660,6 +690,7 @@ public class PadView extends View {
         if (a == MotionEvent.ACTION_DOWN) {
             drag = null; dragged = false;
             if (pick != null) {
+                for (int i = 0; i < 3; i++) { ownBox(i, tmp); if (tmp.contains(x, y)) { resize(pick, i == 1 ? 100 - own(pick) : i == 0 ? -10 : 10); refresh(); return; } }
                 for (int i = 0; i < BINDS.length; i++) {
                     cellBox(i, tmp);
                     if (tmp.contains(x, y)) { pick.bind = BINDS[i]; dress(pick); prefs.edit().putInt("pad_bind_" + pick.icon, pick.bind).apply(); }
@@ -670,41 +701,45 @@ public class PadView extends View {
                     styleBox(i, tmp);
                     if (tmp.contains(x, y)) { look = PadLook.ALL[i]; full = isPad(); prefs.edit().putString("pad_look", look.name).apply(); again(); }
                 }
-                chipBox(4, tmp);
+                chipBox(5, tmp);
                 if (tmp.contains(x, y)) styles = false;
             } else {
                 int c = -1;
-                for (int i = 0; i < 5; i++) { chipBox(i, tmp); if (tmp.contains(x, y)) c = i; }
+                for (int i = 0; i < 6; i++) { chipBox(i, tmp); if (tmp.contains(x, y)) c = i; }
                 Btn h = c < 0 ? hitRound(x, y) : null;
-                if (c == 4 || (h != null && h.icon == STAR)) { edit = false; setAlpha(seen / 100f); }
+                if (c == 5 || (h != null && h.icon == STAR)) { edit = false; setAlpha(seen / 100f); }
                 else if (c == 1) styles = true;
                 else if (c == 2) { size = next(SIZES, size); prefs.edit().putInt("pad_size", size).apply(); again(); }
                 else if (c == 3) { seen = next(SEEN, seen); prefs.edit().putInt("pad_seen", seen).apply(); }
+                else if (c == 4) { grid = !grid; prefs.edit().putBoolean("pad_grid", grid).apply(); }
                 else if (c == 0) {
                     SharedPreferences.Editor ed = prefs.edit();
-                    for (Btn b : round) { ed.remove("pad_bind_" + b.icon); ed.remove("pad_x_" + b.icon); ed.remove("pad_y_" + b.icon); }
+                    for (Btn b : round) { ed.remove("pad_bind_" + b.icon); ed.remove("pad_x_" + b.icon); ed.remove("pad_y_" + b.icon); ed.remove("pad_r_" + b.icon); }
                     ed.remove("pad_size"); ed.remove("pad_seen"); ed.remove("pad_look");
-                    for (int i = 0; i < PadWhole.COUNT; i++) { ed.remove("whole_x_" + i); ed.remove("whole_y_" + i); }
+                    for (int i = 0; i < PadWhole.COUNT; i++) { ed.remove("whole_x_" + i); ed.remove("whole_y_" + i); ed.remove("whole_r_" + i); }
                     ed.commit();
                     size = seen = 100; look = PadLook.ALL[0]; full = false;
                     for (Btn b : round) b.bind = b.bind0;
                     again();
-                } else if (h != null) { drag = h; dragX = x; dragY = y; }
-                else if (c < 0 && full) { part = hitPart(x, y); dragX = x; dragY = y; }
+                } else if (h != null) { drag = h; dragX = x; dragY = y; freeX = h.cx; freeY = h.cy; }
+                else if (c < 0 && full) { part = hitPart(x, y); dragX = x; dragY = y; if (part >= 0) { freeX = wx[part]; freeY = wy[part]; } }
             }
         } else if (part >= 0 && a == MotionEvent.ACTION_MOVE) {
-            wx[part] = Math.max(ww[part], Math.min(getWidth() - ww[part], wx[part] + x - dragX));
-            wy[part] = Math.max(wh[part], Math.min(getHeight() - wh[part], wy[part] + y - dragY));
+            if (!dragged && Math.hypot(x - dragX, y - dragY) < u * 0.25f) return;
+            dragged = true;
+            wx[part] = snap(freeX += x - dragX, ww[part], getWidth());
+            wy[part] = snap(freeY += y - dragY, wh[part], getHeight());
             dragX = x; dragY = y;
         } else if (part >= 0 && (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL)) {
-            prefs.edit().putFloat("whole_x_" + part, wx[part] / getWidth()).putFloat("whole_y_" + part, wy[part] / getHeight()).apply();
+            if (dragged) prefs.edit().putFloat("whole_x_" + part, wx[part] / getWidth()).putFloat("whole_y_" + part, wy[part] / getHeight()).apply();
+            else if (a == MotionEvent.ACTION_UP) prefs.edit().putInt("whole_r_" + part, next(OWN, prefs.getInt("whole_r_" + part, 100))).apply();
             part = -1;
             placeWhole(getWidth(), getHeight());
         } else if (a == MotionEvent.ACTION_MOVE && drag != null) {
             if (!dragged && Math.hypot(x - dragX, y - dragY) < u * 0.25f) return;
             dragged = true;
-            drag.cx = Math.max(drag.r, Math.min(getWidth() - drag.r, drag.cx + x - dragX));
-            drag.cy = Math.max(drag.r, Math.min(getHeight() - drag.r, drag.cy + y - dragY));
+            drag.cx = snap(freeX += x - dragX, drag.r, getWidth());
+            drag.cy = snap(freeY += y - dragY, drag.r, getHeight());
             dragX = x; dragY = y;
             dress(drag);
         } else if ((a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) && drag != null) {

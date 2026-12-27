@@ -77,6 +77,11 @@
     <string name="imp_zip_eof">unexpected end of ZIP file</string>
     <string name="own_turnip">Graphics driver: the newer Turnip that is built into this version</string>
     <string name="type_hint">Text or code</string>
+    <string name="drv_crash_title">The game crashed</string>
+    <string name="drv_crash">You used an imported graphics driver: %1$s. It may be the cause. Which driver should the next start use? The imported one stays in the list.</string>
+    <string name="drv_crash_turnip">Built-in Turnip</string>
+    <string name="drv_crash_system">System driver</string>
+    <string name="drv_crash_keep">Keep it</string>
     <string name="gpu_stopped_title">The graphics driver stopped</string>
     <string name="gpu_stopped">The game had to close. Please start it again. If this happens often, choose the other graphics driver and send the log.</string>
     <string name="imp_zip_too_small">file too small for ZIP</string>

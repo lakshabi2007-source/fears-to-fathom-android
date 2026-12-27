@@ -22,6 +22,8 @@ Where parts come from (their own terms and notices stay in force for them)
    downloads from its author's page when the player turns frame generation on; or the player's own Lossless Scaling.
  - dxvk-mali-android (github.com/brayan6264/dxvk-mali-android, zlib) and DXVK-Sarek: no code, but the cause of black pictures on Mali
    (textures read as zero because of DXVK's bound check).
+ - Ideas, no code: github.com/deivid22srk/Ultimate_Spider_Man_Android (another driver after a crash), github.com/VinTeRuS/outlast-re
+   (no address tests), github.com/almost-drowned-rat/Grand-Theft-Auto-2-Recompiled-Android (MIT; a size for each touch button, a grid).
  - FF7Recomp for Android (github.com/bhuiyah/ff7-recomp-android, GPL-3.0): no code, but two of its findings: small descriptor
    pools (gfx/dxvk/prepare.py) and handing a crash on to Android for its report (android/native/android_main.c, LastExits.java).
  - Cranelift, iced-x86, DXVK-Native, SDL3, libadrenotools, Turnip and others: THIRD_PARTY_NOTICES.md.
