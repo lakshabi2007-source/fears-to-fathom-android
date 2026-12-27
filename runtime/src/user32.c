@@ -10,6 +10,7 @@
 #define _GNU_SOURCE
 #include "w64.h"
 #include <pthread.h>
+#include <stdatomic.h>
 #include <strings.h>
 #include <time.h>
 #include <unistd.h>
@@ -433,9 +434,12 @@ static void put_msg(uint64_t p, const qmsg_t *m)
     wr64(p, m->hwnd); wr32(p + 8, m->msg); wr64(p + 16, m->wp); wr64(p + 24, m->lp); wr32(p + 32, m->time);
     wr32(p + 36, (uint32_t)m->mx); wr32(p + 40, (uint32_t)m->my);
 }
+extern _Atomic int w64_unlock_waiting;
+void w64_unlock_tick(CPU *c);
 static void PeekMessageW_(CPU *c)
 {
     qmsg_t m;
+    if (atomic_load_explicit(&w64_unlock_waiting, memory_order_relaxed) && g_ui_tid && g_ui_tid == (uint32_t)w64_thread_id()) w64_unlock_tick(c);   /* game_unlock.c */
     if (!q_take(&m, A(1), AU(2), AU(3), (int)(w64_arg(c, 4) & 1))) { void film_tick(void); film_tick(); RET(0); }     /* film.c */
     put_msg(A(0), &m);
     RET(1);

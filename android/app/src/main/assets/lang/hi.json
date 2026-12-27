@@ -98,5 +98,10 @@
 "Tap a button to change its size": "साइज़ बदलने के लिए बटन पर टैप करें",
 "TYPE IT": "टाइप करें",
 "ENTER": "एंटर",
-"DEL": "मिटाएँ"
+"DEL": "मिटाएँ",
+"UNLOCK ALL ALIENS": "सभी एलियन अनलॉक करें",
+"Unlocking the aliens…": "एलियन अनलॉक हो रहे हैं…",
+"All aliens are unlocked": "सभी एलियन अनलॉक हो गए",
+"Go into the city first, then tap it again": "पहले शहर में जाएँ, फिर दोबारा दबाएँ",
+"Not all aliens are unlocked. Please share the log": "सभी एलियन अनलॉक नहीं हुए। कृपया लॉग शेयर करें"
 }

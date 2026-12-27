@@ -98,5 +98,10 @@
 "Tap a button to change its size": "Toca un botón para cambiar su tamaño",
 "TYPE IT": "ESCRIBIR",
 "ENTER": "INTRO",
-"DEL": "BORRAR"
+"DEL": "BORRAR",
+"UNLOCK ALL ALIENS": "DESBLOQUEAR ALIENS",
+"Unlocking the aliens…": "Desbloqueando los aliens…",
+"All aliens are unlocked": "Todos los aliens están desbloqueados",
+"Go into the city first, then tap it again": "Entra primero en la ciudad y toca otra vez",
+"Not all aliens are unlocked. Please share the log": "No se desbloquearon todos los aliens. Comparte el registro"
 }

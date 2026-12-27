@@ -1,5 +1,8 @@
 # Changelog
 
+## v0.3.9
+- UNLOCK ALL ALIENS: a button in the typing bar (the keyboard button at the top) gives the game its own command "Unlock All", without its console and without typing. If the command does nothing, the aliens are unlocked one by one. A message says how many are unlocked, and the log says what happened.
+
 ## v0.3.8
 - Indonesian and Filipino: launcher, touch buttons, messages and the game's own words.
 - Turnip on Adreno 7xx: shaders without the early preambles that can spoil the next draw (shapes in the wrong place for a moment). The first start after the update prepares the shaders again.

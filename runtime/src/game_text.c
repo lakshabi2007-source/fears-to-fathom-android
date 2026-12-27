@@ -26,7 +26,7 @@
 static int get(uint64_t at, void *to, size_t n)
 {
     struct iovec l = { to, n }, r = { (void *)(uintptr_t)at, n };
-    if (at < 0x10000 || syscall(SYS_process_vm_readv, getpid(), &l, 1, &r, 1, 0) != (long)n) { memset(to, 0, n); return 0; }
+    if (at < 0x10000 || syscall(SYS_process_vm_readv, getpid(), &l, 1UL, &r, 1UL, 0UL) != (long)n) { memset(to, 0, n); return 0; }
     return 1;
 }
 static uint64_t g64(uint64_t a) { uint64_t v; get(a, &v, 8); return v; }
@@ -125,7 +125,7 @@ int game_text_once(const char *file)
                 for (size_t i = o / 4096; i < (o + k + 4095) / 4096; i++) any |= in[i] & 1;
                 if (!any) continue;
                 struct iovec to = { buf, k }, from = { (void *)(uintptr_t)(a + o), k };
-                long got = syscall(SYS_process_vm_readv, getpid(), &to, 1, &from, 1, 0);
+                long got = syscall(SYS_process_vm_readv, getpid(), &to, 1UL, &from, 1UL, 0UL);
                 for (long i = 0; i < got / 8; i++) if (buf[i] == TEXT_KIND) found += look_at(a + o + 8 * (uint64_t)i, f);
                 if (++parts % 16 == 0) usleep(1500);
             }

@@ -95,7 +95,7 @@ static void hook_save(void)
 static int get(uint64_t at, void *to, size_t n)
 {
     struct iovec l = { to, n }, r = { (void *)(uintptr_t)at, n };
-    if (at < 0x10000 || syscall(SYS_process_vm_readv, getpid(), &l, 1, &r, 1, 0) != (long)n) { memset(to, 0, n); return 0; }
+    if (at < 0x10000 || syscall(SYS_process_vm_readv, getpid(), &l, 1UL, &r, 1UL, 0UL) != (long)n) { memset(to, 0, n); return 0; }
     return 1;
 }
 static uint64_t g64(uint64_t a) { uint64_t v; get(a, &v, 8); return v; }
@@ -284,7 +284,7 @@ static void *limit_main(void *arg)
         if (v[0] <= 0 || v[0] >= least) continue;
         float to[2] = { least, least };
         struct iovec l = { to, sizeof to }, r = { (void *)(uintptr_t)at, sizeof to };
-        if (syscall(SYS_process_vm_writev, getpid(), &l, 1, &r, 1, 0) == (long)sizeof to && told < 30) w64_log("[limit] raised to %.0f", (double)least);
+        if (syscall(SYS_process_vm_writev, getpid(), &l, 1UL, &r, 1UL, 0UL) == (long)sizeof to && told < 30) w64_log("[limit] raised to %.0f", (double)least);
     }
     return NULL;
 }

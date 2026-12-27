@@ -98,5 +98,10 @@
 "Tap a button to change its size": "برای تغییر اندازه روی دکمه بزنید",
 "TYPE IT": "بنویس",
 "ENTER": "اینتر",
-"DEL": "حذف"
+"DEL": "حذف",
+"UNLOCK ALL ALIENS": "باز کردن همه بیگانه‌ها",
+"Unlocking the aliens…": "در حال باز کردن بیگانه‌ها…",
+"All aliens are unlocked": "همه بیگانه‌ها باز شدند",
+"Go into the city first, then tap it again": "اول وارد شهر شوید، بعد دوباره بزنید",
+"Not all aliens are unlocked. Please share the log": "همه بیگانه‌ها باز نشدند. لطفاً گزارش را بفرستید"
 }

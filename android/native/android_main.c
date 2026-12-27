@@ -380,6 +380,21 @@ JNIEXPORT void JNICALL Java_com_galvan_volvisionmods_WdActivity_nativeType(JNIEn
     w64_log("[android] %d characters typed", (int)n);
 }
 
+/* game_unlock.c: the game's own command "Unlock All" */
+void w64_unlock_start(void);
+void w64_unlock_state(int out[3]);
+JNIEXPORT jintArray JNICALL Java_com_galvan_volvisionmods_WdActivity_nativeUnlock(JNIEnv *env, jclass cls, jboolean start)
+{
+    (void)cls;
+    int v[3];
+    if (start) w64_unlock_start();
+    w64_unlock_state(v);
+    const jint j[3] = { v[0], v[1], v[2] };
+    jintArray out = (*env)->NewIntArray(env, 3);
+    if (out) (*env)->SetIntArrayRegion(env, out, 0, 3, j);
+    return out;
+}
+
 static int vk_from_scancode(int sc)
 {
     if (sc >= 4 && sc <= 29) return 'A' + (sc - 4);
