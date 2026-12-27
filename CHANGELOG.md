@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.3.8
+- Indonesian and Filipino: launcher, touch buttons, messages and the game's own words.
+- Turnip on Adreno 7xx: shaders without the early preambles that can spoil the next draw (shapes in the wrong place for a moment). The first start after the update prepares the shaders again.
+
 ## v0.3.7
 - Frame generation also starts with the phone's own Qualcomm driver ("System").
 - The game's own words can be shown in the chosen language, once there is a list of them.

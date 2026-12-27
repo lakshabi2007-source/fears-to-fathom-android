@@ -19,7 +19,7 @@ import java.util.Locale;
  */
 final class Words {
     static final String PREF = "lang";
-    static final String[] ALL = { "auto", "en", "hi", "es", "ar", "fa" };
+    static final String[] ALL = { "auto", "en", "hi", "es", "ar", "fa", "id", "fil" };
     private static String have = "";
     private static HashMap<String, String> map = new HashMap<>();
     private Words() { }
@@ -31,10 +31,12 @@ final class Words {
     static void choose(Context c, String l) {
         for (String a : ALL) if (a.equals(l)) c.getSharedPreferences(Launcher.PREFS, Context.MODE_PRIVATE).edit().putString(PREF, l).commit();
     }
-    /** "en", "hi", "es", "ar" or "fa" */
+    /** "en", "hi", "es", "ar", "fa", "id" or "fil" */
     static String language(Context c) {
         String l = chosen(c);
         if ("auto".equals(l)) l = android.content.res.Resources.getSystem().getConfiguration().getLocales().get(0).getLanguage();
+        if ("in".equals(l)) l = "id";         // (Java's old name of Indonesian)
+        if ("tl".equals(l)) l = "fil";
         for (int i = 1; i < ALL.length; i++) if (ALL[i].equals(l)) return l;
         return "en";
     }
@@ -42,7 +44,7 @@ final class Words {
     static Context wrap(Context c) {
         String l = language(c);
         Configuration k = new Configuration();
-        k.setLocale(Locale.forLanguageTag("en".equals(l) || "es".equals(l) ? l : l + "-u-nu-latn"));
+        k.setLocale(Locale.forLanguageTag("ar".equals(l) || "fa".equals(l) || "hi".equals(l) ? l + "-u-nu-latn" : l));
         return c.createConfigurationContext(k);
     }
     /** All words of the language, for the launcher page. */

@@ -35,8 +35,11 @@ static int g_way = -1;
 static std::string g_wayDriver;
 static std::string wayFile() { return std::string(w64_userdir) + "/turnip_way.txt"; }
 static void chooseWay(const std::string& gpu, const std::string& driver) {
-    if (std::getenv("TU_DEBUG")) return;
     size_t p = gpu.find_first_of("0123456789");
+    /* Adreno 7xx: a vertex shader whose constants are loaded in an "early preamble" past c255 can spoil those of the next draw (Mesa commit
+     * c6032750, QCTDD11168486; worked around there for the 740's family only): shapes in the wrong place for a picture. None of them, then. */
+    if (p != std::string::npos && gpu[p] == '7' && !std::getenv("IR3_SHADER_DEBUG")) setenv("IR3_SHADER_DEBUG", "noearlypreamble", 1);
+    if (std::getenv("TU_DEBUG")) return;
     const int first = p != std::string::npos && (gpu[p] == '7' || gpu[p] == '8') ? 1 : 0;   /* (a small 6xx is faster with tiles) */
     int from = first;
     if (FILE* f = std::fopen(wayFile().c_str(), "r")) {

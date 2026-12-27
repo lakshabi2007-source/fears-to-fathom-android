@@ -420,7 +420,7 @@ replace(PCH,
 replace(PCC,
         '#include "dxvk_pipecache.h"\n\nnamespace dxvk {',
         '#include "dxvk_pipecache.h"\n'
-        '#include <cstdio>\n#include <mutex>\n#include <thread>\n#include <vector>\n\n'
+        '#include <cstdio>\n#include <cstdlib>\n#include <mutex>\n#include <thread>\n#include <vector>\n\n'
         'namespace dxvk {\n'
         '  static std::mutex g_hpPipeCacheMu;\n'
         '  static DxvkPipelineCache* g_hpPipeCache = nullptr;\n'
@@ -437,7 +437,7 @@ replace(PCC,
         "    std::vector<char> blob;\n"
         "    std::string dir = env::getEnvVar(\"DXVK_STATE_CACHE_PATH\");\n"
         "    if (!dir.empty()) {\n"
-        "      m_path = dir + (*dir.rbegin() == '/' ? \"\" : \"/\") + \"vk_pipeline.cache\";\n"
+        "      m_path = dir + (*dir.rbegin() == '/' ? \"\" : \"/\") + (std::getenv(\"IR3_SHADER_DEBUG\") ? \"vk_pipeline_nep.cache\" : \"vk_pipeline.cache\");\n"   # (Turnip does not see that a file was made with other compiler settings)
         "      std::ifstream in(m_path, std::ios::binary | std::ios::ate);\n"
         "      if (in) {\n"
         "        auto sz = in.tellg();\n"

@@ -261,7 +261,7 @@ public class Launcher extends Activity {
                 + dirSize(new File(u, "mesa_cache"))
                 + dirSize(new File(getCacheDir(), "mesa_cache"))
                 + dirSize(new File(u, "app_process64.dxvk-cache"))
-                + dirSize(new File(u, "vk_pipeline.cache"));
+                + dirSize(new File(u, "vk_pipeline.cache")) + dirSize(new File(u, "vk_pipeline_nep.cache"));
         String sz = bytes <= 0L
                 ? getString(R.string.status_jit_cache_empty)
                 : String.format(Locale.ROOT, "%.1f MB", bytes / (1024.0 * 1024.0));
@@ -622,6 +622,7 @@ public class Launcher extends Activity {
                 deleteRecursive(new File(getCacheDir(), "mesa_cache"));
                 new File(u, "app_process64.dxvk-cache").delete();
                 new File(u, "vk_pipeline.cache").delete();
+                new File(u, "vk_pipeline_nep.cache").delete();
                 updateJitCacheButton();
                 status.setText(R.string.status_jit_cache_cleared);
             });
@@ -670,7 +671,7 @@ public class Launcher extends Activity {
         File u = userDir(this);
         long bytes = dirSize(jitCacheDir(this)) + dirSize(new File(u, "dxvk_cache")) + dirSize(new File(u, "mesa_cache"))
                 + dirSize(new File(getCacheDir(), "mesa_cache")) + dirSize(new File(u, "app_process64.dxvk-cache"))
-                + dirSize(new File(u, "vk_pipeline.cache"));
+                + dirSize(new File(u, "vk_pipeline.cache")) + dirSize(new File(u, "vk_pipeline_nep.cache"));
         return bytes <= 0L ? "EMPTY" : String.format(Locale.ROOT, "%.1f MB", bytes / (1024.0 * 1024.0));
     }
 

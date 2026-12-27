@@ -81,7 +81,7 @@ html,body{width:100%;height:100%;background:#000;overflow:hidden;font-family:Fir
 </div>
 <script>
 /* the words of the chosen language (assets/lang), looked up by the English ones */
-var W={},LANGS=[["auto","Same as phone"],["en","English"],["hi","हिन्दी"],["es","Español"],["ar","العربية"],["fa","فارسی"]];
+var W={},LANGS=[["auto","Same as phone"],["en","English"],["hi","हिन्दी"],["es","Español"],["ar","العربية"],["fa","فارسی"],["id","Indonesia"],["fil","Filipino"]];
 try{W=JSON.parse(Android.words())}catch(e){}
 function t(s){return W[s]||(/^\d+ (→ \d+|MB|FPS)$/.test(s)?'\u2066'+s+'\u2069':s)}
 document.querySelectorAll('[data-t]').forEach(function(e){e.textContent=t(e.textContent)});
