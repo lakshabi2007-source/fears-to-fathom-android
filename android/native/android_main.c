@@ -381,13 +381,13 @@ JNIEXPORT void JNICALL Java_com_galvan_volvisionmods_WdActivity_nativeType(JNIEn
 }
 
 /* game_unlock.c: the game's own command "Unlock All" */
-void w64_unlock_start(void);
+void w64_unlock_start(int others);
 void w64_unlock_state(int out[3]);
-JNIEXPORT jintArray JNICALL Java_com_galvan_volvisionmods_WdActivity_nativeUnlock(JNIEnv *env, jclass cls, jboolean start)
+JNIEXPORT jintArray JNICALL Java_com_galvan_volvisionmods_WdActivity_nativeUnlock(JNIEnv *env, jclass cls, jint what)
 {
     (void)cls;
     int v[3];
-    if (start) w64_unlock_start();
+    if (what > 0) w64_unlock_start(what > 1);
     w64_unlock_state(v);
     const jint j[3] = { v[0], v[1], v[2] };
     jintArray out = (*env)->NewIntArray(env, 3);

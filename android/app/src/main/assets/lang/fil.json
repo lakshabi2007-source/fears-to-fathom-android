@@ -99,7 +99,6 @@
 "TYPE IT": "I-TYPE",
 "ENTER": "ENTER",
 "DEL": "BURA",
-"UNLOCK ALL ALIENS": "I-UNLOCK LAHAT NG ALIEN",
 "Unlocking the aliens…": "Ina-unlock ang mga alien…",
 "All aliens are unlocked": "Naka-unlock na ang lahat ng alien",
 "Go into the city first, then tap it again": "Pumunta muna sa lungsod, tapos pindutin ulit",
@@ -128,5 +127,9 @@
 "Game not found. Please check your game folder": "Hindi nakita ang laro. Pakitingnan ang game folder mo",
 "PACK FOUND": "NAKITA ANG PACK",
 "GAME NOT FOUND": "HINDI NAKITA ANG LARO",
-"UNPACK THE GAME?": "I-UNPACK ANG LARO?"
+"UNPACK THE GAME?": "I-UNPACK ANG LARO?",
+"Unlock all aliens": "I-unlock lahat ng alien",
+"Try the other aliens too? The game has not switched them on yet: they can look stiff, miss powers or crash the game.": "Subukan din ang ibang alien? Hindi pa sila binubuksan ng laro: baka matigas ang galaw, kulang ang kapangyarihan o mag-crash ang laro.",
+"TRY THEM": "SUBUKAN",
+"NO": "HINDI"
 }

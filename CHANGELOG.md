@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.3.12
+- "Unlock all aliens" is a round button of its own in the row at the top, with an open padlock and its name below. It can be moved and resized like the others. It is gone from the typing bar.
+- When all are unlocked, a second tap asks whether to try the other aliens too: those that the game has not switched on yet but that have a character. They can look stiff or miss powers.
+
 ## v0.3.11
 - The game files are found by themselves: on the first start a pop-up says "Finding GALVAN game files, please wait", then "Files found, you can play now". If there is no game, it says to check the game folder, and names missing files or an archive that has to be unpacked first.
 - The game is played from the folder it was found in, on the phone or the SD card. Nothing is copied and nothing is written there. Android asks once for access to all files; without it, a folder can be chosen as before.

@@ -99,7 +99,6 @@
 "TYPE IT": "टाइप करें",
 "ENTER": "एंटर",
 "DEL": "मिटाएँ",
-"UNLOCK ALL ALIENS": "सभी एलियन अनलॉक करें",
 "Unlocking the aliens…": "एलियन अनलॉक हो रहे हैं…",
 "All aliens are unlocked": "सभी एलियन अनलॉक हो गए",
 "Go into the city first, then tap it again": "पहले शहर में जाएँ, फिर दोबारा दबाएँ",
@@ -128,5 +127,9 @@
 "Game not found. Please check your game folder": "गेम नहीं मिला। कृपया अपना गेम फ़ोल्डर जाँचें",
 "PACK FOUND": "पैक मिला",
 "GAME NOT FOUND": "गेम नहीं मिला",
-"UNPACK THE GAME?": "गेम अनपैक करें?"
+"UNPACK THE GAME?": "गेम अनपैक करें?",
+"Unlock all aliens": "सभी एलियन अनलॉक करें",
+"Try the other aliens too? The game has not switched them on yet: they can look stiff, miss powers or crash the game.": "बाकी एलियन भी आज़माएँ? गेम ने उन्हें अभी चालू नहीं किया है: वे अटके दिख सकते हैं, उनकी शक्तियाँ कम हो सकती हैं या गेम बंद हो सकता है।",
+"TRY THEM": "आज़माएँ",
+"NO": "नहीं"
 }

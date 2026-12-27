@@ -235,7 +235,7 @@ public class WdActivity extends SDLActivity {
     static native void nativeLook(float dx, float dy);
     static native void nativeKey(int vk, boolean down);
     static native void nativeType(String text);
-    static native int[] nativeUnlock(boolean start);        // game_unlock.c: { 0 nothing 1 at work 2 done 3 not in the game yet 4 did not work, unlocked, all }
+    static native int[] nativeUnlock(int what);             // what: 0 only tell, 1 unlock, 2 the others too. game_unlock.c: { 0 nothing 1 at work 2 done 3 not in the game yet 4 did not work, unlocked, all }
 
     /* ---- typing: a bar at the top for the game's own text boxes (its console opens with Z) ---- */
     private LinearLayout typeBar;
@@ -264,15 +264,27 @@ public class WdActivity extends SDLActivity {
     }
     private void say(String s) { android.widget.Toast.makeText(this, s, android.widget.Toast.LENGTH_LONG).show(); }
     /** the game's own command "Unlock All", without its console */
-    private void unlockAll() {
-        if (nativeUnlock(false)[0] == 1) return;
-        nativeUnlock(true);
+    void unlockAll() {
+        int s = nativeUnlock(0)[0];
+        if (s == 1) return;
+        if (s == 2 && !others) {                                 // all are open: the ones that the game has not switched on yet?
+            new android.app.AlertDialog.Builder(this).setTitle(Words.t("All aliens are unlocked"))
+                .setMessage(Words.t("Try the other aliens too? The game has not switched them on yet: they can look stiff, miss powers or crash the game."))
+                .setPositiveButton(Words.t("TRY THEM"), (d, w) -> { others = true; unlock(2); })
+                .setNegativeButton(Words.t("NO"), null).show();
+            return;
+        }
+        unlock(1);
+    }
+    private boolean others;
+    private void unlock(int what) {
+        nativeUnlock(what);
         say(Words.t("Unlocking the aliens…"));
         bootHandler.postDelayed(this::unlockLook, 500);
     }
     private void unlockLook() {
         if (isFinishing() || isDestroyed()) return;
-        int[] s = nativeUnlock(false);
+        int[] s = nativeUnlock(0);
         if (s[0] == 1) { bootHandler.postDelayed(this::unlockLook, 500); return; }
         String n = s[2] > 0 ? "  (" + s[1] + " / " + s[2] + ")" : "";
         say((s[0] == 2 ? Words.t("All aliens are unlocked") : s[0] == 3 ? Words.t("Go into the city first, then tap it again") : Words.t("Not all aliens are unlocked. Please share the log")) + n);
@@ -311,7 +323,6 @@ public class WdActivity extends SDLActivity {
         typeText.setHint(R.string.type_hint);
         typeText.setText(prefs.getString("typed", ""));
         typeText.setSelection(typeText.getText().length());
-        typeBar.addView(typeButton(Words.t("UNLOCK ALL ALIENS"), this::unlockAll));
         typeBar.addView(typeButton("Z", () -> press('Z')));
         typeBar.addView(typeText, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         typeBar.addView(typeButton(Words.t("TYPE IT"), () -> nativeType(typeText.getText().toString())));

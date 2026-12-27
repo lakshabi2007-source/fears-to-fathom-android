@@ -26,7 +26,7 @@
 #define RUN_FUNCTION 0x1415bf7d0ull                       /* UObject::ProcessEvent(object, function, parameters) */
 #define RUN_SLOT     0x260                                /* its place in an object's table of functions */
 
-void w64_unlock_start(void);
+void w64_unlock_start(int others);                        /* others: also those that the game has not switched on */
 void w64_unlock_state(int out[3]);                        /* 0 nothing, 1 at work, 2 done, 3 not in the game yet, 4 did not work; unlocked; all */
 void w64_unlock_tick(CPU *c);                             /* user32.c: on the game's main thread */
 _Atomic int w64_unlock_waiting;
@@ -189,6 +189,8 @@ static void tell_function(uint64_t fn)
 /* ------------------------------------------------------------------ the list of aliens */
 typedef struct { uint64_t at, tags; } alien_t;            /* its key (40 bytes: which file it is) and its tags */
 static uint64_t g_list, g_list_is;                        /* where the game keeps the list, and where its pieces are */
+static alien_t g_rest[256];                               /* aliens without a tag that have a character to turn into */
+static int g_rests;
 static int g_unfinished;                                  /* aliens without a tag */
 static int has_tag(uint64_t tags, const char *yes, const char *no)
 {
@@ -196,6 +198,14 @@ static int has_tag(uint64_t tags, const char *yes, const char *no)
     const uint64_t d = g64(tags); const int n = (int)g32(tags + 8);
     for (int i = 0; i < n && i < 32; i++) if (strcasestr(NM(d + 8 * (uint64_t)i, b), yes) && !(no && strcasestr(b, no))) return 1;
     return 0;
+}
+/* those that are only a name in 0.19.4: no character (TBP_...) in the game's list of files */
+static int has_character(const char *n)
+{
+    static const char *const no[] = { "Eyeguy", "Astrodactyl", "Atomix", "BallWeevil", "Gutrot", "KickinHawk", "PeskyDust", "Toepick",
+        "Walkatrout", "Whampire", "Gax", "Overflow", "Slapback" };
+    for (size_t i = 0; i < sizeof no / sizeof *no; i++) if (strcasestr(n, no[i])) return 0;
+    return 1;
 }
 static int aliens(uint64_t game, uint64_t cls, alien_t *to, int cap)
 {
@@ -205,12 +215,16 @@ static int aliens(uint64_t game, uint64_t cls, alien_t *to, int cap)
     const uint64_t at = game + g32(p + 0x44), d = g64(at);
     const int n = (int)g32(at + 8), vo = (int)g32(p + 0x80), sz = (int)g32(p + 0x8C);
     int m = 0;
-    g_list = at; g_list_is = d; g_unfinished = 0;
+    g_list = at; g_list_is = d; g_unfinished = g_rests = 0;
     if (sz < 48 || sz > 4096 || vo < 40 || vo + 32 > sz) return 0;
     for (int i = 0; i < n && i < 1000 && m < cap; i++) {
         const uint64_t e = d + (uint64_t)i * (uint64_t)sz;
         if (!*NM(e + 16, b) || !strcmp(b, "None")) continue;
-        if ((int)g32(e + (uint64_t)vo + 8) <= 0) { g_unfinished++; continue; }
+        if ((int)g32(e + (uint64_t)vo + 8) <= 0) {
+            g_unfinished++;
+            if (has_character(b) && g_rests < 256) g_rest[g_rests++] = (alien_t){ e, e + (uint64_t)vo };
+            continue;
+        }
         to[m++] = (alien_t){ e, e + (uint64_t)vo };
     }
     return m;
@@ -304,6 +318,26 @@ static void all_by_tag(const alien_t *a, int n)
     }
     w64_log("[unlock] the tag added to %d aliens", m);
 }
+/* the aliens that the game has not switched on: all four tags, the way the others have them */
+static void the_rest(void)
+{
+    static const char *const tags[] = { "Gameplay.State.Available", "Gameplay.State.Enabled", "Gameplay.State.CanUnlock", "Gameplay.State.Unlocked" };
+    char b[128], line[1200];
+    const uint64_t fn = g_tags ? function(g64(g_tags + 0x10), "AddGameplayTag") : 0;
+    const uint64_t box = fn ? parm(fn, "TagContainer", NULL, 0) : 0;
+    uint32_t id[4];
+    int k = 0;
+    line[0] = 0;
+    for (int i = 0; i < g_rests && k < (int)sizeof line - 130; i++) k += snprintf(line + k, sizeof line - (size_t)k, " %s", NM(g_rest[i].at + 16, b));
+    w64_log("[unlock] %d without a tag, %d of them with a character:%s", g_unfinished, g_rests, line);
+    for (int t = 0; t < 4; t++) if (!(id[t] = name_id(tags[t]))) { w64_log("[unlock] no tag %s", tags[t]); return; }
+    if (!box || g32(box + 0x44) || g32(box + 0x34) != 32) { w64_log("[unlock] no way to add a tag"); return; }
+    for (int i = 0; i < g_rests; i++) for (int t = 0; t < 4; t++) {
+        const uint32_t tag[2] = { id[t], 0 };
+        uint8_t *p = room_for(fn);
+        if (!p || !set_parm(fn, p, "Tag", tag, 8) || !run_with(g_tags, fn, p, g_list, g_list_is, g_rest[i].tags, 32)) return;
+    }
+}
 int w64_save_seen;                                        /* game_look.c: there is a saved game, or was one written */
 static void save(uint64_t cls)
 {
@@ -317,7 +351,7 @@ static void save(uint64_t cls)
 }
 static void *unlock_main(void *u)
 {
-    (void)u;
+    const int others = u != NULL;
     prctl(PR_SET_NAME, "IO-unlock", 0, 0, 0);
     static alien_t a[512];
     static const uint8_t is[] = { 0x40, 0x55, 0x56, 0x57, 0x41, 0x54, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57, 0x48, 0x81, 0xEC, 0x00 };
@@ -344,17 +378,25 @@ static void *unlock_main(void *u)
         tell_tags(go < 2 ? "after the game's own way" : "after the tag", a, n);
     }
     atomic_store(&g_all, n); atomic_store(&g_have, now);
+    if (others) {
+        if (!g_rests) w64_log("[unlock] no others");
+        the_rest();
+        usleep(300000);
+        n = aliens(g_game, cls, a, 512); now = count_open(a, n);
+        tell_tags("with the others", a, n);
+        atomic_store(&g_all, n); atomic_store(&g_have, now);
+    }
     if (now > before) save(cls);
     result = n && now == n ? 2 : 4;
 end:
     atomic_store(&g_state, result);
     return NULL;
 }
-void w64_unlock_start(void)
+void w64_unlock_start(int others)
 {
     pthread_t t;
     if (atomic_exchange(&g_state, 1) == 1) return;
     atomic_store(&g_have, 0); atomic_store(&g_all, 0);
-    if (pthread_create(&t, NULL, unlock_main, NULL)) atomic_store(&g_state, 4); else pthread_detach(t);
+    if (pthread_create(&t, NULL, unlock_main, others ? (void *)1 : NULL)) atomic_store(&g_state, 4); else pthread_detach(t);
 }
 void w64_unlock_state(int out[3]) { out[0] = atomic_load(&g_state); out[1] = atomic_load(&g_have); out[2] = atomic_load(&g_all); }
