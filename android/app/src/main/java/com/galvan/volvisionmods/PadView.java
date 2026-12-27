@@ -38,7 +38,7 @@ public class PadView extends View {
         KEY | 'G', KEY | 'T', KEY | '1', KEY | '2', KEY | '3', KEY | '4', KEY | 0x1B };
     private static String bindName(int b) { for (int i = 0; i < BINDS.length; i++) if (BINDS[i] == b) return BIND_NAMES[i]; return "?"; }
 
-    private static final int USE = 0, MINUS = 1, STAR = 2, MENU = 3, LOCK = 4, JUMP = 5, ATTACK = 6, ABILITY = 7, TRANSFORM = 8, DODGE = 9, RUN = 10, PADKEY = 11, ABILITY2 = 12, KEYS = 13, EDIT = 14, UNLOCK = 15;
+    private static final int USE = 0, MINUS = 1, STAR = 2, MENU = 3, LOCK = 4, JUMP = 5, ATTACK = 6, ABILITY = 7, TRANSFORM = 8, DODGE = 9, RUN = 10, PADKEY = 11, ABILITY2 = 12, KEYS = 13, EDIT = 14, UNLOCK = 15, ULTIMATE = 16;
     private static final class Btn {
         final String label; final int icon, bind0; final float px, py, pr;      // place in the 1088 x 540 design
         int bind; float cx, cy, r; Shader glass; Path gloss;              // round ones
@@ -52,7 +52,7 @@ public class PadView extends View {
         new Btn("", KEYS, 0, 686, 40, 21), new Btn("", EDIT, 0, 754, 40, 21), new Btn("", UNLOCK, 0, 402, 40, 21),
         new Btn("LOCK ON", LOCK, RS, 885, 74, 34), new Btn("JUMP", JUMP, A, 990, 174, 54), new Btn("ATTACK", ATTACK, X, 868, 264, 61),
         new Btn("ABILITY", ABILITY, LT, 1007, 295, 44), new Btn("ABILITY 2", ABILITY2, Y, 777, 190, 40),
-        new Btn("TRANSFORM", TRANSFORM, RB, 765, 384, 59),
+        new Btn("TRANSFORM", TRANSFORM, RB, 765, 384, 59), new Btn("ULTIMATE", ULTIMATE, LB, 664, 424, 38),
         new Btn("DODGE", DODGE, B, 900, 402, 46), new Btn("RUN", RUN, LS, 1005, 449, 53),
     };
     private final Btn[] pad = {
@@ -410,6 +410,10 @@ public class PadView extends View {
             }
             break;
         }
+        case ULTIMATE:                                           // a flare with four long points, two arcs that lift it
+            fillPoly(cv, 0f, -1.12f, 0.2f, -0.24f, 0.98f, 0f, 0.2f, 0.24f, 0f, 1.12f, -0.2f, 0.24f, -0.98f, 0f, -0.2f, -0.24f);
+            arc(cv, 0f, 0f, 0.86f, 0.11f, 206, 38); arc(cv, 0f, 0f, 0.86f, 0.11f, 296, 38); arc(cv, 0f, 0f, 0.86f, 0.11f, 26, 38); arc(cv, 0f, 0f, 0.86f, 0.11f, 116, 38);
+            break;
         case DODGE:                                              // it was here, now it is there
             blade(cv, -0.82f, -0.5f, -0.44f, 0f, -0.82f, 0.5f, 0.1f);
             blade(cv, -0.4f, -0.78f, 0.16f, 0f, -0.4f, 0.78f, 0.18f);
@@ -470,7 +474,7 @@ public class PadView extends View {
     private static int ownColor(Btn b) {
         switch (b.icon) {
         case USE: return 0xFF35C9FF; case LOCK: return 0xFFFF4D6D; case JUMP: return 0xFF3DE06A; case ATTACK: return 0xFFFF5A2B;
-        case ABILITY: return 0xFFB65CFF; case ABILITY2: return 0xFFFFC42B; case TRANSFORM: return 0xFF7BE52B; case DODGE: return 0xFF2BA8FF; case RUN: return 0xFFFF8A2B;
+        case ABILITY: return 0xFFB65CFF; case ABILITY2: return 0xFFFFC42B; case TRANSFORM: return 0xFF7BE52B; case ULTIMATE: return 0xFFFF3D7F; case DODGE: return 0xFF2BA8FF; case RUN: return 0xFFFF8A2B;
         case PADKEY: return b.bind == A ? 0xFF3DE06A : b.bind == B ? 0xFFFF4D4D : b.bind == X ? 0xFF3D9BFF : 0xFFFFC42B;
         default: return 0xFF8FA0B8;
         }

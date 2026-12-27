@@ -7,6 +7,8 @@
  * 2. saves/game_look.txt: the names and values of the game's own variables that have to do with saving, aliens and crystals, read
  *    from Unreal's object list. Only reads, twice: after two and after four minutes. W64_GAME_LOOK=0 turns both parts off.
  *
+ * 3. "[keys]" lines: which key and which gamepad button does what, from the game's own lists (after one and after four minutes).
+ *
  * The addresses are those of GALVAN 0.19.4; the code there is compared first, and with another version nothing happens.
  */
 #define _GNU_SOURCE
@@ -252,6 +254,74 @@ static void look_once(const char *file)
     rename(tmp, file);
     w64_log("[look] %u objects, %d classes, %d of their objects: written to game_look.txt", num, g_ncls, objs);
 }
+/* ------------------------------------------------------------------ which button does what: the game's own list, "[keys]" in the log */
+/* Unreal keeps it in arrays of { ..., Action, Key, ... }: in every InputMappingContext (what the game's author chose) and in the
+ * player's EnhancedPlayerInput (what counts at this moment, with the player's own changes). Only reads. */
+static int g_keys;
+static void keys_in(uint64_t p, uint64_t at, const char *own, int depth)
+{
+    char k[64], b[256], c[256];
+    for (int j = 0; p && j < 200; j++, p = g64(p + 0x18)) {
+        NM(g64(p + 8), k);
+        const uint64_t here = at + g32(p + 0x44);
+        if (!strcmp(k, "StructProperty")) { if (depth < 3) keys_in(g64(g64(p + 0x70) + 0x50), here, own, depth + 1); continue; }
+        if (strcmp(k, "ArrayProperty")) continue;
+        const uint64_t in = g64(p + 0x78), d = g64(here);
+        const int n = (int)g32(here + 8), sz = (int)g32(in + 0x34);
+        if (n <= 0 || n > 400 || sz < 16 || sz > 4096 || strcmp(NM(g64(in + 8), b), "StructProperty")) continue;
+        int act = -1, key = -1;
+        uint64_t q = g64(g64(in + 0x70) + 0x50);
+        for (int i = 0; q && i < 40; i++, q = g64(q + 0x18)) {
+            NM(q + 0x20, b);
+            if (!strcmp(b, "Action")) act = (int)g32(q + 0x44);
+            else if (!strcmp(b, "Key")) key = (int)g32(q + 0x44);
+        }
+        if (act < 0 || key < 0 || act > sz - 8 || key > sz - 8) continue;
+        char line[900]; size_t len = 0; line[0] = 0;
+        for (int i = 0; i < n; i++) {
+            const uint64_t e = d + (uint64_t)i * (uint64_t)sz, a = g64(e + (uint64_t)act);
+            if (len > sizeof line - 180) { w64_log("[keys] %s: %s", own, line); len = 0; line[0] = 0; }
+            len += (size_t)snprintf(line + len, sizeof line - len, "%s%.80s=%.60s", len ? ", " : "", a ? NM(a + 0x18, b) : "none", NM(e + (uint64_t)key, c));
+            if (len >= sizeof line) len = sizeof line - 1;
+        }
+        w64_log("[keys] %s: %s", own, line);
+        g_keys += n;
+    }
+}
+static void look_keys(void)
+{
+    static const char *const want[2] = { "InputMappingContext", "EnhancedPlayerInput" };
+    uint64_t cls[2][16]; int nc[2] = { 0, 0 };
+    char a[256], b[256];
+    const uint32_t num = g32(LOOK_OBJECTS + 0x14);
+    if (num < 1000 || num > 8000000) return;
+    for (uint32_t i = 0; i < num; i++) {
+        uint64_t o = object(i), k = o ? g64(o + 0x10) : 0;
+        if (!k) continue;
+        NM(k + 0x18, a);
+        if (strcmp(a, "Class") && strcmp(a, "BlueprintGeneratedClass")) continue;
+        uint64_t up = o;
+        for (int j = 0; up && j < 12; j++, up = g64(up + 0x40)) {
+            NM(up + 0x18, b);
+            for (int w = 0; w < 2; w++) if (!strcmp(b, want[w]) && nc[w] < 16) { cls[w][nc[w]++] = o; up = 0; break; }
+            if (!up) break;
+        }
+    }
+    g_keys = 0;
+    int objs = 0;
+    for (uint32_t i = 0; i < num && objs < 200; i++) {
+        uint64_t o = object(i), k = o ? g64(o + 0x10) : 0;
+        if (!k || (g32(o + 8) & 0x10)) continue;
+        for (int w = 0; w < 2; w++) for (int j = 0; j < nc[w]; j++) if (cls[w][j] == k) {
+            char own[300];
+            snprintf(own, sizeof own, "%s%.200s", w ? "NOW in " : "", NM(o + 0x18, a));
+            objs++;
+            for (int up = 0; k && up < 12; up++, k = g64(k + 0x40)) keys_in(g64(k + 0x50), o, own, 0);
+            w = 2; break;
+        }
+    }
+    w64_log("[keys] %d lists, %d keys", objs, g_keys);
+}
 static void *look_main(void *u)
 {
     (void)u;
@@ -260,10 +330,13 @@ static void *look_main(void *u)
     const char *d = getenv("W64_SAVEDIR");
     char f[1024];
     snprintf(f, sizeof f, "%s/game_look.txt", d && *d ? d : w64_userdir);
-    sleep(120);
+    sleep(60);
+    look_keys();
+    sleep(60);
     look_once(f);
     sleep(120);
     look_once(f);
+    look_keys();                                          /* (again: perhaps as an alien now, which has other keys) */
     return NULL;
 }
 /* The game's own frame limit (t.MaxFPS). On a Dimensity 8400 the main thread slept two thirds of the time and the game stood at 15
