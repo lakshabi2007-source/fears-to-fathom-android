@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.3.10
+- UNLOCK ALL ALIENS works another way: each alien is unlocked as the game's own vending machine does it. In 0.3.9 the button changed nothing. If the game's way fails, the mark "unlocked" is added by the engine itself.
+- 42 aliens can be unlocked; 26 more are in the game's list but not finished, and are left alone.
+- If there is no saved game yet, the game is asked to save after unlocking.
+
 ## v0.3.9
 - UNLOCK ALL ALIENS: a button in the typing bar (the keyboard button at the top) gives the game its own command "Unlock All", without its console and without typing. If the command does nothing, the aliens are unlocked one by one. A message says how many are unlocked, and the log says what happened.
 

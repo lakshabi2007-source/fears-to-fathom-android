@@ -1,11 +1,13 @@
 /*
  * game_unlock.c - the button UNLOCK ALL ALIENS.
  *
- * GALVAN has a developer's console with the command "Unlock All". On a phone it is hard to open and to type into, so this does the
- * same without it: it finds the game's own command object (or has the game make one) and hands it the command, on the game's main
- * thread, through Unreal's own way of running a function by its name (ProcessEvent). Then it counts the aliens that are unlocked. If
- * the command changed nothing, the game's function "Unlock Character" is run for each alien.
+ * GALVAN keeps every alien with its tags (Gameplay.State.Available, .Enabled, .CanUnlock, .Unlocked). The button runs the game's own
+ * function "Unlock Character" for each one that is available, the way its vending machine does (type "Form"), on the game's main
+ * thread, through Unreal's own way of running a function by its name (ProcessEvent). Then it counts. If nothing changed, it has
+ * Unreal add the tag "Unlocked" itself. Aliens without any tag are not finished in the game: they are left alone.
+ * At the end, and only if there is no saved game yet, the game's own "Save GALVAN" is run, so that they stay.
  *
+ * (0.3.9 gave the console's command "Unlock All": it does nothing in 0.19.4, and it ran "Unlock Character" without the type.)
  * Nothing in the game's files is changed. The addresses are those of GALVAN 0.19.4; with another version the button says so.
  */
 #define _GNU_SOURCE
@@ -57,12 +59,6 @@ static uint64_t object(uint32_t i)
     return chunk ? g64(chunk + 24 * (uint64_t)(i & 0xFFFF)) : 0;
 }
 static int alive(uint64_t o) { return o && object(g32(o + 0x0C)) == o; }
-static int is_a(uint64_t cls, const char *name)
-{
-    char b[128];
-    for (int i = 0; cls && i < 24; i++, cls = g64(cls + 0x40)) if (!strcmp(NM(cls + 0x18, b), name)) return i + 1;
-    return 0;
-}
 static uint64_t function(uint64_t cls, const char *name)
 {
     char b[128];
@@ -83,7 +79,7 @@ static uint64_t variable(uint64_t cls, const char *name)
 }
 
 /* ------------------------------------------------------------------ one call on the game's main thread */
-static struct { uint64_t obj, fn; uint8_t *parms; } g_job;
+static struct { uint64_t obj, fn; uint8_t *parms; uint64_t list, list_is, at; size_t n; } g_job;   /* at: goes into the parameters and back */
 static _Atomic int g_done;
 void w64_unlock_tick(CPU *c)
 {
@@ -91,18 +87,21 @@ void w64_unlock_tick(CPU *c)
     atomic_store(&w64_unlock_waiting, 0);
     int ok = 0;
     const uint64_t run = alive(g_job.obj) && alive(g_job.fn) ? g64(g64(g_job.obj) + RUN_SLOT) : 0;
-    if (run >= 0x140001000ull && run < 0x147255000ull) {
+    if (g_job.at && g64(g_job.list) != g_job.list_is) { }                                          /* the list has moved: not now */
+    else if (run >= 0x140001000ull && run < 0x147255000ull) {
+        if (g_job.at) memcpy(g_job.parms, (void *)(uintptr_t)g_job.at, g_job.n);
         const uint64_t r[4] = { c->rcx, c->rdx, c->r8, c->r9 };
         w64_call(c, run, 3, g_job.obj, g_job.fn, (uint64_t)(uintptr_t)g_job.parms);
         c->rcx = r[0]; c->rdx = r[1]; c->r8 = r[2]; c->r9 = r[3];
+        if (g_job.at) memcpy((void *)(uintptr_t)g_job.at, g_job.parms, g_job.n);
         ok = 1;
     }
     atomic_store_explicit(&g_done, ok ? 1 : -1, memory_order_release);
 }
 /* Runs it and waits for the end. The parameters stay (they are never freed: the game may still hold something out of them). */
-static int run(uint64_t obj, uint64_t fn, uint8_t *parms)
+static int run_with(uint64_t obj, uint64_t fn, uint8_t *parms, uint64_t list, uint64_t list_is, uint64_t at, size_t n)
 {
-    g_job.obj = obj; g_job.fn = fn; g_job.parms = parms;
+    g_job.obj = obj; g_job.fn = fn; g_job.parms = parms; g_job.list = list; g_job.list_is = list_is; g_job.at = at; g_job.n = n;
     atomic_store(&g_done, 0);
     atomic_store_explicit(&w64_unlock_waiting, 1, memory_order_release);
     for (int i = 0; i < 2000; i++) {
@@ -114,6 +113,32 @@ static int run(uint64_t obj, uint64_t fn, uint8_t *parms)
     if (atomic_compare_exchange_strong(&w64_unlock_waiting, &still, 0)) { w64_log("[unlock] the game's main thread does not answer"); return 0; }
     while (!atomic_load_explicit(&g_done, memory_order_acquire)) usleep(20000);                   /* it has begun: wait for the end */
     return atomic_load(&g_done) > 0;
+}
+
+static int run(uint64_t obj, uint64_t fn, uint8_t *parms) { return run_with(obj, fn, parms, 0, 0, 0, 0); }
+
+/* the number of a name in Unreal's table; 0 if it has none */
+static uint32_t name_id(const char *name)
+{
+    const size_t want = strlen(name);
+    const uint32_t blocks = g32(UNLOCK_NAMES + 8);
+    static uint8_t b[0x20000 + 2048];
+    for (uint32_t k = 0; k <= blocks && k < 8192; k++) {
+        const uint64_t at = g64(UNLOCK_NAMES + 0x10 + 8 * (uint64_t)k);
+        if (!at) break;
+        size_t have = 0;
+        while (have < 0x20000 && get(at + have, b + have, 4096)) have += 4096;
+        for (size_t i = 0; i + 2 <= have;) {
+            uint16_t h;
+            memcpy(&h, b + i, 2);
+            const size_t n = h >> 6;
+            if (!n) break;
+            if (!(h & 1) && n == want && i + 2 + n <= have && !strncasecmp((char *)b + i + 2, name, n)) return k << 16 | (uint32_t)(i / 2);
+            i += 2 + n * (h & 1 ? 2 : 1);
+            i += i & 1;
+        }
+    }
+    return 0;
 }
 
 /* ------------------------------------------------------------------ parameters */
@@ -163,6 +188,8 @@ static void tell_function(uint64_t fn)
 
 /* ------------------------------------------------------------------ the list of aliens */
 typedef struct { uint64_t at, tags; } alien_t;            /* its key (40 bytes: which file it is) and its tags */
+static uint64_t g_list, g_list_is;                        /* where the game keeps the list, and where its pieces are */
+static int g_unfinished;                                  /* aliens without a tag */
 static int has_tag(uint64_t tags, const char *yes, const char *no)
 {
     char b[128];
@@ -178,10 +205,12 @@ static int aliens(uint64_t game, uint64_t cls, alien_t *to, int cap)
     const uint64_t at = game + g32(p + 0x44), d = g64(at);
     const int n = (int)g32(at + 8), vo = (int)g32(p + 0x80), sz = (int)g32(p + 0x8C);
     int m = 0;
+    g_list = at; g_list_is = d; g_unfinished = 0;
     if (sz < 48 || sz > 4096 || vo < 40 || vo + 32 > sz) return 0;
     for (int i = 0; i < n && i < 1000 && m < cap; i++) {
         const uint64_t e = d + (uint64_t)i * (uint64_t)sz;
         if (!*NM(e + 16, b) || !strcmp(b, "None")) continue;
+        if ((int)g32(e + (uint64_t)vo + 8) <= 0) { g_unfinished++; continue; }
         to[m++] = (alien_t){ e, e + (uint64_t)vo };
     }
     return m;
@@ -189,7 +218,7 @@ static int aliens(uint64_t game, uint64_t cls, alien_t *to, int cap)
 static int count_open(const alien_t *a, int n)
 {
     int m = 0;
-    for (int i = 0; i < n; i++) m += has_tag(a[i].tags, "unlocked", NULL) || has_tag(a[i].tags, "purchased", NULL);
+    for (int i = 0; i < n; i++) m += has_tag(a[i].tags, "State.Unlocked", NULL);
     return m;
 }
 /* which tags there are, and how often: tells whether something changed */
@@ -197,10 +226,9 @@ static void tell_tags(const char *when, const alien_t *a, int n)
 {
     static struct { char s[96]; int n; } t[40];
     char line[1400], b[128];
-    int m = 0, k = 0, none = 0;
+    int m = 0, k = 0;
     for (int i = 0; i < n; i++) {
         const uint64_t d = g64(a[i].tags); const int c = (int)g32(a[i].tags + 8);
-        none += c == 0;
         for (int j = 0; j < c && j < 32; j++) {
             int x = 0;
             NM(d + 8 * (uint64_t)j, b);
@@ -211,109 +239,81 @@ static void tell_tags(const char *when, const alien_t *a, int n)
     }
     line[0] = 0;
     for (int i = 0; i < m && k < (int)sizeof line - 120; i++) k += snprintf(line + k, sizeof line - (size_t)k, " %s x%d", t[i].s, t[i].n);
-    w64_log("[unlock] %s: %d aliens, %d unlocked, %d without a tag; tags:%s", when, n, count_open(a, n), none, line);
+    w64_log("[unlock] %s: %d aliens, %d unlocked, %d more not finished in the game; tags:%s", when, n, count_open(a, n), g_unfinished, line);
 }
 
 /* ------------------------------------------------------------------ */
 static _Atomic int g_state, g_have, g_all;
-static uint64_t g_game, g_statics, g_actor, g_command;    /* the game's main object, Unreal's helper, a command object, its class */
+static uint64_t g_game, g_tags;                           /* the game's main object, Unreal's helper for tags */
 static void look(void)
 {
-    char a[128], b[128];
+    char a[128];
     const uint32_t num = g32(UNLOCK_OBJECTS + 0x14);
-    int deep = 0;
-    g_game = g_statics = g_actor = g_command = 0;
+    g_game = g_tags = 0;
     if (num < 1000 || num > 8000000) return;
-    for (uint32_t i = 0; i < num; i++) {
+    for (uint32_t i = 0; i < num && !(g_game && g_tags); i++) {
         const uint64_t o = object(i), k = o ? g64(o + 0x10) : 0;
         if (!k) continue;
         const int first = (g32(o + 8) & 0x10) != 0;       /* the pattern of its class, not a real one */
         NM(k + 0x18, a);
         if (!strcmp(a, "Galvan_GameInstance_C")) { if (!first) g_game = o; }
-        else if (!strcmp(a, "GameplayStatics")) { if (first) g_statics = o; }
-        else if (!strcmp(a, "BlueprintGeneratedClass")) {
-            const int up = is_a(o, "ConsoleCommands_C");
-            if (up > deep && strncmp(NM(o + 0x18, b), "SKEL_", 5) && strncmp(b, "REINST", 6)) { deep = up; g_command = o; }
-        } else if (!first && strstr(a, "Command") && is_a(k, "ConsoleCommands_C")) g_actor = o;
+        else if (!strcmp(a, "BlueprintGameplayTagLibrary")) { if (first) g_tags = o; }
     }
 }
-static uint64_t spawn(uint64_t cls)
+/* the game's own way, for one alien */
+static int by_game(uint64_t fn, uint64_t key, uint32_t form, const alien_t *a)
 {
-    const uint64_t k = g64(g_statics + 0x10), begin = function(k, "BeginDeferredActorSpawnFromClass"), finish = function(k, "FinishSpawningActor");
-    uint8_t *p = begin ? room_for(begin) : NULL, *q = finish ? room_for(finish) : NULL;
-    _Alignas(16) double place[12] = { 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 1, 0 };       /* turned by, moved by, size */
-    const uint8_t always = 1;
-    if (!p || !q || !set_parm(begin, p, "WorldContextObject", &g_game, 8) || !set_parm(begin, p, "ActorClass", &cls, 8)
-        || !set_parm(begin, p, "SpawnTransform", place, sizeof place)) { w64_log("[unlock] no way to make a command object"); return 0; }
-    set_parm(begin, p, "CollisionHandlingOverride", &always, 1);
-    const uint64_t ret = parm(begin, NULL, "Object", 1);
-    if (!ret || !run(g_statics, begin, p)) return 0;
-    const uint64_t actor = *(uint64_t *)(void *)(p + g32(ret + 0x44));
-    if (!alive(actor) || !set_parm(finish, q, "Actor", &actor, 8) || !set_parm(finish, q, "SpawnTransform", place, sizeof place)) return 0;
-    if (!run(g_statics, finish, q)) return 0;
-    return alive(actor) ? actor : 0;
+    const uint32_t type[2] = { form, 0 };
+    uint8_t *p = room_for(fn);
+    return p && get(a->at, p + g32(key + 0x44), 40) && set_parm(fn, p, "Type", type, 8) && run(g_game, fn, p);
 }
-static int command(uint64_t actor, uint64_t fn, const char *text)
+static int all_by_game(uint64_t cls, const alien_t *a, int n)
 {
-    const uint64_t s = parm(fn, NULL, "StrProperty", 0);
-    uint8_t *p = s ? room_for(fn) : NULL;
-    const int32_t n = (int32_t)strlen(text) + 1;
-    uint16_t *w = calloc((size_t)n, 2);
-    if (!p || !w) return 0;
-    for (int i = 0; i < n; i++) w[i] = (uint8_t)text[i];
-    struct { uint64_t d; int32_t n, max; } v = { (uint64_t)(uintptr_t)w, n, n };
-    memcpy(p + g32(s + 0x44), &v, sizeof v);
-    const int ok = run(actor, fn, p);
-    w64_log("[unlock] command \"%s\": %s", text, ok ? "given" : "not given");
-    return ok;
-}
-static void by_command(void)
-{
-    char b[128];
-    uint64_t cls = g_actor ? g64(g_actor + 0x10) : 0;
-    if (!g_actor) {
-        const uint64_t ask = function(g64(g_game + 0x10), "BPI_Get_Console_Class"), out = ask ? parm(ask, NULL, "Class", 1) : 0;
-        uint8_t *p = out ? room_for(ask) : NULL;
-        if (p && !strstr(NM(g64(out + 8), b), "Soft") && run(g_game, ask, p)) {
-            const uint64_t is = *(uint64_t *)(void *)(p + g32(out + 0x44));
-            w64_log("[unlock] the game's console class: %s", is ? NM(is + 0x18, b) : "none");
-            if (is_a(is, "ConsoleCommands_C")) g_command = is;
-        }
-        if (g_command && g_statics && (g_actor = spawn(g_command))) { cls = g64(g_actor + 0x10); sleep(1); }
-        w64_log("[unlock] command object: %s", g_actor ? "made" : g_command ? "could not be made" : "the game has not loaded it");
-    }
-    if (!cls) return;
-    w64_log("[unlock] command object %s", NM(cls + 0x18, b));
-    static const char *const names[] = { "BPI_RunCommand", "Run Command", "Execute Command", "ParseCommand", "CanUseCommand", "Unlock", "Unlock_Override" };
-    uint64_t fn = 0;
-    for (size_t i = 0; i < sizeof names / sizeof *names; i++) {
-        const uint64_t f = function(cls, names[i]);
-        if (!f) continue;
-        tell_function(f);
-        if (!fn && i < 3 && parm(f, NULL, "StrProperty", 0)) fn = f;
-    }
-    if (!fn) { w64_log("[unlock] no function takes a command"); return; }
-    static const char *const all[] = { "Unlock All", "Unlock All Character", "Unlock All Ability" };
-    for (size_t i = 0; i < sizeof all / sizeof *all && alive(g_actor); i++) { command(g_actor, fn, all[i]); usleep(700000); }
-}
-static void one_by_one(uint64_t cls, const alien_t *a, int n)
-{
-    char b[128];
     const uint64_t fn = function(cls, "Unlock Character"), key = fn ? parm(fn, NULL, "SoftObjectProperty", 0) : 0;
+    const uint32_t form = name_id("Form");
     if (fn) tell_function(fn);
-    if (!key || g32(key + 0x34) != 40) { w64_log("[unlock] no function for a single alien"); return; }
+    if (!key || g32(key + 0x34) != 40 || !form) { w64_log("[unlock] the game's own way is not there (type %u)", form); return 0; }
     int m = 0;
     for (int i = 0; i < n; i++) {
-        if (has_tag(a[i].tags, "unlocked", NULL)) continue;
-        uint8_t *p = room_for(fn);
-        if (!p || !get(a[i].at, p + g32(key + 0x44), 40)) return;
-        NM(a[i].at + 16, b);
-        if (!run(g_game, fn, p)) { w64_log("[unlock] stopped at %s", b); return; }
+        if (has_tag(a[i].tags, "State.Unlocked", NULL)) continue;
+        if (g64(g_list) != g_list_is) { w64_log("[unlock] the list has moved after %d", m); return m; }
+        if (!by_game(fn, key, form, &a[i])) return m;
         m++;
         usleep(60000);
-        if (atomic_load(&g_state) != 1) return;
+        if (m == 3 && !has_tag(a[i].tags, "State.Unlocked", NULL)) {      /* it may take a moment */
+            usleep(700000);
+            if (!has_tag(a[i].tags, "State.Unlocked", NULL)) { w64_log("[unlock] the game's own way changes nothing"); return m; }
+        }
     }
-    w64_log("[unlock] %d aliens one by one", m);
+    w64_log("[unlock] %d aliens the game's own way", m);
+    return m;
+}
+/* the tag itself, added by Unreal: it owns the memory of the list */
+static void all_by_tag(const alien_t *a, int n)
+{
+    const uint64_t fn = g_tags ? function(g64(g_tags + 0x10), "AddGameplayTag") : 0;
+    const uint64_t box = fn ? parm(fn, "TagContainer", NULL, 0) : 0;
+    const uint32_t tag[2] = { name_id("Gameplay.State.Unlocked"), 0 };
+    if (!box || g32(box + 0x44) || g32(box + 0x34) != 32 || !tag[0]) { w64_log("[unlock] no way to add a tag"); return; }
+    int m = 0;
+    for (int i = 0; i < n; i++) {
+        if (has_tag(a[i].tags, "State.Unlocked", NULL)) continue;
+        uint8_t *p = room_for(fn);
+        if (!p || !set_parm(fn, p, "Tag", tag, 8) || !run_with(g_tags, fn, p, g_list, g_list_is, a[i].tags, 32)) break;
+        m++;
+    }
+    w64_log("[unlock] the tag added to %d aliens", m);
+}
+int w64_save_seen;                                        /* game_look.c: there is a saved game, or was one written */
+static void save(uint64_t cls)
+{
+    const uint64_t fn = function(cls, "Save GALVAN");
+    if (!fn) return;
+    tell_function(fn);
+    if (w64_save_seen) { w64_log("[unlock] there is a saved game: left to the game"); return; }
+    if (parm(fn, NULL, NULL, 0)) { w64_log("[unlock] not saved: it wants to know something"); return; }
+    uint8_t *p = room_for(fn);
+    w64_log("[unlock] the game is asked to save: %s", p && run(g_game, fn, p) ? "done" : "no");
 }
 static void *unlock_main(void *u)
 {
@@ -327,26 +327,24 @@ static void *unlock_main(void *u)
         goto end;
     }
     look();
-    uint64_t cls = g_game ? g64(g_game + 0x10) : 0;
+    const uint64_t cls = g_game ? g64(g_game + 0x10) : 0;
     int n = cls ? aliens(g_game, cls, a, 512) : 0;
     if (!n) { w64_log("[unlock] no list of aliens yet"); result = 3; goto end; }
     if (g64(g64(g_game) + RUN_SLOT) != RUN_FUNCTION) { w64_log("[unlock] the game's table of functions is another one"); goto end; }
     tell_tags("before", a, n);
-    int before = count_open(a, n), now;
-    atomic_store(&g_all, n); atomic_store(&g_have, before);
-    if (before < n) {
-        by_command();
-        sleep(2);
-        n = aliens(g_game, cls, a, 512); now = count_open(a, n);
-        tell_tags("after the command", a, n);
-        if (now < n) {
-            one_by_one(cls, a, n);
-            sleep(1);
-            n = aliens(g_game, cls, a, 512); now = count_open(a, n);
-            tell_tags("after one by one", a, n);
-        }
-    } else now = before;
+    const int before = count_open(a, n);
+    int now = before;
     atomic_store(&g_all, n); atomic_store(&g_have, now);
+    for (int go = 0; go < 3 && now < n; go++) {
+        if (go == 1 && now == before) continue;           /* (again only if the list moved on the way) */
+        if (go < 2) all_by_game(cls, a, n);
+        else all_by_tag(a, n);
+        usleep(500000);
+        n = aliens(g_game, cls, a, 512); now = count_open(a, n);
+        tell_tags(go < 2 ? "after the game's own way" : "after the tag", a, n);
+    }
+    atomic_store(&g_all, n); atomic_store(&g_have, now);
+    if (now > before) save(cls);
     result = n && now == n ? 2 : 4;
 end:
     atomic_store(&g_state, result);

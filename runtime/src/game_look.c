@@ -27,6 +27,7 @@ void look_start(void);
 int32_t w64_jit_retranslate(uint64_t va);
 
 /* ------------------------------------------------------------------ saving */
+extern int w64_save_seen;                                 /* game_unlock.c */
 void look_path(const char *path)
 {
     static struct { uint32_t hash; int there; } seen[64];
@@ -35,6 +36,7 @@ void look_path(const char *path)
     const char *at = strstr(path, "SaveGames");
     if (!at) return;
     int e = errno;
+    if (strstr(at, "/Galvan/") && strstr(at, ".sav") && access(path, F_OK) == 0) w64_save_seen = 1;
     uint32_t h = 2166136261u;
     for (const char *p = at; *p; p++) h = (h ^ (uint8_t)*p) * 16777619u;
     int there = access(path, F_OK) == 0, i, tell = 1;
@@ -52,6 +54,7 @@ void look_opened(const char *path, int fd, int err)
 {
     static int told;
     const char *at = strstr(path, "SaveGames");
+    if (at && fd >= 0 && strstr(at, "/Galvan/")) w64_save_seen = 1;
     if (at && told++ < 60) w64_log("[save] opened %s: %s", at, fd >= 0 ? "ok" : strerror(err));
 }
 
