@@ -794,6 +794,126 @@ replace(CC,
         "    }\n"
         "  }")
 
+# runtime/src/hitch.c: a second with a fifth of its pictures missing; the next picture's graphics work is measured (gpuprof below)
+replace("src/dxvk/dxvk_context.cpp", '#include "dxvk_device.h"\n#include "dxvk_context.h"\n',
+        '#include "dxvk_device.h"\n#include "dxvk_context.h"\n\nextern "C" __attribute__((weak)) int hitch_drop(void);\n\n')
+
+# ---- Compute programs ahead of their first use ----
+# A dispatch cannot be left out while its program is compiled (its counts and buffers would be missing), so the first use waited: the
+# particle programs of the aliens' powers are 240 KB each, 13 of them stopped the picture for 2 s in 0.3.4's log, one for half a
+# second. Unreal makes the shader on a thread of its own before it is used: from then on four threads compile, with everything bound,
+# which is how nearly every dispatch comes. A dispatch that comes earlier waits for the rest only, never for a second compile.
+CH = "src/dxvk/dxvk_compute.h"
+replace(CH, "    sync::Spinlock                           m_mutex;\n",
+        "    sync::Spinlock                           m_mutex;\n"
+        "    dxvk::mutex                              m_busyMu;\n"
+        "    dxvk::condition_variable                 m_busyCv;\n"
+        "    std::vector<DxvkComputePipelineStateInfo> m_busy;     // being compiled by another thread; under m_busyMu\n")
+replace(CH, "    VkPipeline createPipeline(\n",
+        "    VkPipeline createOnce(\n"
+        "      const DxvkComputePipelineStateInfo& state,\n"
+        "            bool                          used);\n\n"
+        "    VkPipeline createPipeline(\n")
+replace(CH, "    void compilePipeline(\n",
+        "    void compileAhead();\n\n"
+        "    void compilePipeline(\n")
+t_ = (args.output / CC).read_text()
+a_ = t_.index("    VkPipeline handle = this->createPipeline(state);\n    if (!handle)\n      return VK_NULL_HANDLE;\n")
+b_ = t_.index("  DxvkComputePipelineInstance* DxvkComputePipeline::createInstance(")
+t_ = t_[:a_] + """    return this->createOnce(state, true);
+  }
+
+
+  void DxvkComputePipeline::compilePipeline(
+    const DxvkComputePipelineStateInfo& state) {
+    this->createOnce(state, false);
+  }
+
+
+  void DxvkComputePipeline::compileAhead() {
+    DxvkComputePipelineStateInfo state;
+    state.bsBindingMask.setFirst(m_layout->bindingCount());
+    this->createOnce(state, false);
+  }
+
+
+  VkPipeline DxvkComputePipeline::createOnce(
+    const DxvkComputePipelineStateInfo& state,
+          bool                          used) {
+    { std::unique_lock<dxvk::mutex> lock(m_busyMu);
+      auto t0 = dxvk::high_resolution_clock::now();
+      bool waited = false;
+      auto busy = [this, &state] () {
+        for (const auto& s : m_busy)
+          if (s == state) return true;
+        return false;
+      };
+      while (busy()) { waited = true; m_busyCv.wait(lock); }
+      if (waited && used && hp_stutter_add_pipe)
+        hp_stutter_add_pipe(1, uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(dxvk::high_resolution_clock::now() - t0).count()));
+      { std::lock_guard<sync::Spinlock> l(m_mutex);
+        DxvkComputePipelineInstance* instance = this->findInstance(state);
+        if (instance) return instance->pipeline();
+      }
+      m_busy.push_back(state);
+    }
+    VkPipeline handle = this->createPipeline(state);
+    if (handle) {
+      { std::lock_guard<sync::Spinlock> l(m_mutex);
+        m_pipelines.emplace_back(state, handle);
+      }
+      m_pipeMgr->m_numComputePipelines += 1;
+      m_pipeMgr->m_cache->noteCompiled();
+      if (used) this->writePipelineStateToCache(state);
+    }
+    { std::lock_guard<dxvk::mutex> lock(m_busyMu);
+      for (auto i = m_busy.begin(); i != m_busy.end(); ++i)
+        if (*i == state) { m_busy.erase(i); break; }
+    }
+    m_busyCv.notify_all();
+    return handle;
+  }
+  
+  
+""" + t_[b_:]
+(args.output / CC).write_text(t_)
+replace(PMH, "    void asyncWorkerFunc();\n",
+        "    void asyncWorkerFunc();\n"
+        "    dxvk::condition_variable        m_aheadCv;\n"
+        "    std::queue<Rc<DxvkShader>>      m_aheadQueue;         // under m_asyncMu\n"
+        "    void aheadWorkerFunc();\n")
+replace(PMC, "        m_asyncThreads.emplace_back([this] () { asyncWorkerFunc(); });\n",
+        "        m_asyncThreads.emplace_back([this] () { asyncWorkerFunc(); });\n"
+        "      for (uint32_t i = 0; i < 4; i++)\n"
+        "        m_asyncThreads.emplace_back([this] () { aheadWorkerFunc(); });\n")
+replace(PMC, "  void DxvkPipelineManager::asyncWorkerFunc() {\n",
+        "  void DxvkPipelineManager::aheadWorkerFunc() {\n"
+        "    env::setThreadName(\"dxvk-ahead\");\n"
+        "    setpriority(PRIO_PROCESS, 0, 4);\n"
+        "    for (;;) {\n"
+        "      DxvkComputePipelineShaders shaders;\n"
+        "      { std::unique_lock<dxvk::mutex> lock(m_asyncMu);\n"
+        "        m_aheadCv.wait(lock, [this] () { return !m_aheadQueue.empty() || m_asyncStop.load(); });\n"
+        "        if (m_asyncStop.load()) break;\n"
+        "        shaders.cs = std::move(m_aheadQueue.front());\n"
+        "        m_aheadQueue.pop();\n"
+        "      }\n"
+        "      this->createComputePipeline(shaders)->compileAhead();\n"
+        "    }\n"
+        "  }\n\n"
+        "  void DxvkPipelineManager::asyncWorkerFunc() {\n")
+replace(PMC, "    m_asyncCv.notify_all();\n    for (auto& t : m_asyncThreads)\n",
+        "    m_asyncCv.notify_all();\n    m_aheadCv.notify_all();\n    for (auto& t : m_asyncThreads)\n")
+replace(PMC, "      m_stateCache->registerShader(shader);\n  }",
+        "      m_stateCache->registerShader(shader);\n"
+        "    if (m_asyncEnabled && shader->stage() == VK_SHADER_STAGE_COMPUTE_BIT) {\n"
+        "      { std::lock_guard<dxvk::mutex> lock(m_asyncMu);\n"
+        "        if (m_asyncStop.load()) return;\n"
+        "        m_aheadQueue.push(shader);\n"
+        "      }\n"
+        "      m_aheadCv.notify_one();\n"
+        "    }\n  }")
+
 # Lower state-cache compiler thread count (2 on Android) & priority (nice +10) so pre-warming
 # does not starve Unity's main thread or job workers.
 replace(SCC,
@@ -1766,7 +1886,7 @@ replace("src/dxvk/dxvk_context.cpp",
         "    m_profNextQ = 0;\n"
         "    m_profNextS = 0;\n"
         "    m_profOpenRp = -1;\n"
-        "    if (m_profPool && (m_profFrame == 850 || m_profFrame % 1800 == 1750)) {\n"
+        "    if (m_profPool && (m_profFrame == 850 || m_profFrame % 1800 == 1750 || (hitch_drop && hitch_drop()))) {\n"
         "      m_profSnap = true;\n"
         "      m_profResetDone = false;\n"
         "    }\n"

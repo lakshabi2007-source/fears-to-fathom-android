@@ -41,6 +41,14 @@ html,body{width:100%;height:100%;background:#000;overflow:hidden;font-family:Fir
 .row.sel{background:linear-gradient(#b6ff6e,#5fe01c);color:#06210c;border-color:#fff}
 .row em{font-style:normal;font-weight:700;color:#7dff3a;letter-spacing:1px}.row.sel em{color:#06210c}
 #hint{font:500 11px Fira;letter-spacing:2px;color:#a8e0b0;margin-top:6px;text-align:center}
+/* Arabic and Hindi letters join: no space between them, and more height (their font is the phone's) */
+.joined *{letter-spacing:0!important}
+.joined .tab b,.joined #panel h2,.joined #card h3,.joined #stub i,.joined #updbtn div{font-family:sans-serif;font-weight:800}.joined .tab b{font-size:26px}
+.joined #stub i{font-size:20px}
+[lang=ar] #panel,[lang=ar] #card,[lang=ar] #stub,[lang=ar] #msg,[lang=ar] .tab b,[lang=ar] .tab i,[lang=ar] #ft span{direction:rtl}
+[lang=ar] #news p{padding:4px 20px 4px 0}[lang=ar] #news p::before{left:auto;right:3px}
+#lang{left:20px;top:8px;height:34px;padding:0 14px;display:flex;align-items:center;gap:8px;background:#031006c0;border:1px solid #7dff3a88;font:700 13px Fira;color:#c8ff9e}
+#lang svg{width:17px;height:17px;stroke:#c8ff9e;fill:none;stroke-width:1.6}
 #fx{inset:0;pointer-events:none}
 /* the update pop-up */
 #upd{inset:-300px;display:none;align-items:center;justify-content:center;z-index:9;background:#010801d0}
@@ -62,60 +70,70 @@ html,body{width:100%;height:100%;background:#000;overflow:hidden;font-family:Fir
 <div id="stage">
 
 <canvas id="fx" class="a" width="1088" height="540"></canvas>
+<div id="lang" class="a"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="8.5"/><ellipse cx="10" cy="10" rx="3.8" ry="8.5"/><path d="M1.5 10h17M3 5.6h14M3 14.4h14"/></svg><span></span></div>
 <div id="ver2" class="a">ANDROID TEST · V<span id="ver">0.0.3</span></div>
-<div id="msg" class="a"></div><div id="prog" class="a"><div></div></div><div id="cancel" class="a">CANCEL</div>
+<div id="msg" class="a"></div><div id="prog" class="a"><div></div></div><div id="cancel" class="a" data-t>CANCEL</div>
 <div id="tabs" class="a"></div>
-<div id="ft" class="a"><span>ANDROID PORT MADE BY SHADOW XAVIER</span><span id="stat">DATA — · — · —</span><span>Ⓐ SELECT · Ⓑ BACK</span></div>
-<div id="panelwrap" class="a"><div id="panel"><h2 id="ph"></h2><div id="rows"></div><div id="hint">TAP A ROW · Ⓑ CLOSE</div></div></div>
+<div id="ft" class="a"><span data-t>ANDROID PORT MADE BY SHADOW XAVIER</span><span id="stat">DATA — · — · —</span><span data-t>Ⓐ SELECT · Ⓑ BACK</span></div>
+<div id="panelwrap" class="a"><div id="panel"><h2 id="ph"></h2><div id="rows"></div><div id="hint" data-t>TAP A ROW · Ⓑ CLOSE</div></div></div>
 <div id="upd" class="a"><div id="tk"><div id="stub"><small id="us">NEW VERSION</small><div><b id="uv"></b></div><i id="uz"></i></div>
-<div id="card"><h3>WHAT'S NEW</h3><div id="news"></div><div id="updbar"><div></div><span></span></div><div id="updbtn"></div></div></div></div>
+<div id="card"><h3 data-t>WHAT'S NEW</h3><div id="news"></div><div id="updbar"><div></div><span></span></div><div id="updbtn"></div></div></div></div>
 </div>
 <script>
-var S={meter:"Off",fg:"Off",found:false,res:"",preset:"",fps:"",touch:"",driver:"",ver:"",cache:"",path:""};
+/* the words of the chosen language (assets/lang), looked up by the English ones */
+var W={},LANGS=[["auto","Same as phone"],["en","English"],["hi","हिन्दी"],["es","Español"],["ar","العربية"]];
+try{W=JSON.parse(Android.words())}catch(e){}
+function t(s){return W[s]||(/^\d+ (→ \d+|MB|FPS)$/.test(s)?'\u2066'+s+'\u2069':s)}
+document.querySelectorAll('[data-t]').forEach(function(e){e.textContent=t(e.textContent)});
+var S={lang:"auto",speak:"en",meter:"Off",fg:"Off",found:false,res:"",preset:"",fps:"",touch:"",driver:"",ver:"",cache:"",path:""};
 var MENU=[["PLAY","Start the game"],["GAME FILES","Choose folder"],["GRAPHICS","Resolution · FPS"],["CONTROLS","Touch · Gamepad"],["LOGS","Share log"],["UPDATES","Check · What's new"]];
 var sel=0,panel=null,prow=0,busy=false;
 var tabs=document.getElementById('tabs');
-MENU.forEach(function(m,i){var d=document.createElement('div');d.className='tab';d.innerHTML='<div class="in"><b>'+m[0]+'</b><i>'+m[1]+'</i></div>';
+MENU.forEach(function(m,i){var d=document.createElement('div');d.className='tab';d.innerHTML='<div class="in"><b>'+t(m[0])+'</b><i>'+t(m[1])+'</i></div>';
  d.addEventListener('click',function(){if(panel)return;sel=i;render();act(i)});tabs.appendChild(d)});
 function $(i){return document.getElementById(i)}
-function render(){var t=tabs.children;for(var i=0;i<t.length;i++)t[i].classList.toggle('sel',i==sel);
- $('stat').textContent='DATA '+(S.found?'FOUND ✓':'NOT FOUND')+' · '+S.res+' · '+S.fps;$('ver').textContent=S.ver||'';
+function render(){var c=tabs.children;for(var i=0;i<c.length;i++)c[i].classList.toggle('sel',i==sel);
+ var L=S.speak||'en';document.documentElement.lang=L;document.body.className=L=='hi'||L=='ar'?'joined':'';
+ $('lang').lastChild.textContent=LANGS.filter(function(x){return x[0]==L})[0][1];
+ $('stat').textContent=t('DATA')+' '+t(S.found?'FOUND ✓':'NOT FOUND')+' · '+t(S.res)+' · '+t(S.fps);$('ver').textContent=S.ver||'';
  if(panel)drawPanel()}
 function setState(o){for(var k in o)S[k]=o[k];render()}
-function onStatus(t){$('msg').textContent=t}
+function onStatus(s){$('msg').textContent=s}
 function onBusy(b){busy=b;$('prog').style.display=b?'block':'none';$('cancel').style.display=b?'block':'none'}
 function onProgress(p){$('prog').firstChild.style.width=(p/10)+'%'}
 $('cancel').addEventListener('click',function(){Android.cancelImport()});
 var PANELS={
  files:{t:"ADD GAME FILES",rows:function(){return[["Choose game folder","",function(){Android.chooseFolder();closeP()}],["Import game pack (.zip)","",function(){Android.importPack();closeP()}],["Game data",S.found?"FOUND ✓":"NOT FOUND",null]]}},
  gfx:{t:"GRAPHICS",rows:function(){return[["Resolution",S.res,function(){cyc('res')}],["Quality preset",S.preset,function(){cyc('preset')}],["Frame rate",S.fps,function(){cyc('fps')}],["Frame generation",S.fg,function(){cyc('fg')}],["FPS meter",S.meter,function(){cyc('meter')}],["Vulkan driver",S.driver,function(){cyc('driver')}],["Import custom driver","",function(){Android.importDriver();closeP()}]]}},
- ctl:{t:"CONTROLS",rows:function(){return[["Touch controls",S.touch,function(){cyc('touch')}]]}},
- logs:{t:"LOGS",rows:function(){return[["Copy log","",function(){Android.copyLog();closeP()}],["Export log to file","",function(){Android.exportLog();closeP()}],["Clear shader cache",S.cache,function(){Android.clearCache()}]]}},
- upd:{t:"UPDATES",rows:function(){return[["Check for updates","V"+S.ver,function(){onStatus("Looking for updates…");Android.checkUpdate();closeP()}],["Website","VOLVISIONMODS.COM",function(){Android.openUrl("https://volvisionmods.com")}]]}}
+ ctl:{t:"CONTROLS",rows:function(){return[["Touch controls",S.touch,function(){cyc('touch')}],["Language",LANGS.filter(function(x){return x[0]==S.lang})[0][1],function(){openP('lang')}]]}},
+ lang:{t:"Language",rows:function(){return LANGS.map(function(l){return[l[1],l[0]==S.lang?"✓":"",function(){closeP();Android.language(l[0])}]})}},
+ logs:{t:"LOGS",rows:function(){return[["Copy log","",function(){Android.copyLog();closeP()}],["Export log to file","",function(){Android.exportLog();closeP()}],["Save the game's texts","",function(){Android.exportTexts();closeP()}],["Clear shader cache",S.cache,function(){Android.clearCache()}]]}},
+ upd:{t:"UPDATES",rows:function(){return[["Check for updates","V"+S.ver,function(){onStatus(t("Looking for updates…"));Android.checkUpdate();closeP()}],["Website","VOLVISIONMODS.COM",function(){Android.openUrl("https://volvisionmods.com")}]]}}
 };
 function cyc(k){try{setState(JSON.parse(Android.cycle(k)))}catch(e){}}
 function openP(k){panel=PANELS[k];prow=0;$('panelwrap').style.display='flex';drawPanel()}
 function closeP(){panel=null;$('panelwrap').style.display='none'}
-function drawPanel(){$('ph').textContent=panel.t;var r=panel.rows(),h='';
- r.forEach(function(x,i){h+='<div class="row'+(i==prow?' sel':'')+'" data-i="'+i+'"><span>'+x[0].toUpperCase()+'</span><em>'+String(x[1]).toUpperCase()+'</em></div>'});
+function drawPanel(){$('ph').textContent=t(panel.t).toUpperCase();var r=panel.rows(),h='';
+ r.forEach(function(x,i){h+='<div class="row'+(i==prow?' sel':'')+'" data-i="'+i+'"><span>'+t(x[0]).toUpperCase()+'</span><em>'+String(x[1]).split(' · ').map(t).join(' · ').toUpperCase()+'</em></div>'});
  $('rows').innerHTML=h;var rs=$('rows').children;
  for(var i=0;i<rs.length;i++)(function(i){rs[i].addEventListener('click',function(){prow=i;var f=panel.rows()[i][2];if(f)f();if(panel)drawPanel()})})(i)}
 function act(i){
- if(i==0){if(S.found&&!busy)Android.play();else onStatus(S.found?"Please wait…":"No game data yet - open GAME FILES")}
+ if(i==0){if(S.found&&!busy)Android.play();else onStatus(t(S.found?"Please wait…":"No game data yet - open GAME FILES"))}
  else if(i==1)openP('files');else if(i==2)openP('gfx');else if(i==3)openP('ctl');else if(i==4)openP('logs');else if(i==5)openP('upd')}
+$('lang').addEventListener('click',function(){if(!panel&&!U)openP('lang')});
 /* the update pop-up. U: null, or {mode, version, notes, size, sel, busy} */
 var U=null;
-function md(t){var h='';String(t).split(/\r?\n/).forEach(function(l){l=l.trim();if(!l)return;
+function md(s0){var h='';String(s0).split(/\r?\n/).forEach(function(l){l=l.trim();if(!l)return;
  var s=l.replace(/^#+\s*|^[-*•]\s+/,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/`/g,'');
  h+=/^#/.test(l)?'<h4>'+s+'</h4>':'<p>'+s+'</p>'});return h}
 function onUpdate(o){U=o;o.sel=0;o.busy=false;var a=o.mode=='available';
- $('us').textContent=a?'NEW VERSION':'NOW ON YOUR PHONE';$('uv').textContent=o.version;$('uz').textContent=a?(o.size/1048576).toFixed(0)+' MB':'ENJOY!';
+ $('us').textContent=t(a?'NEW VERSION':'NOW ON YOUR PHONE');$('uv').textContent=o.version;$('uz').textContent=a?t((o.size/1048576).toFixed(0)+' MB'):t('ENJOY!');
  $('news').innerHTML=md(o.notes);$('news').scrollTop=0;$('updbar').style.visibility='hidden';onStatus('');$('upd').style.display='flex';drawU()}
 function ubtns(){return U.busy?[]:U.mode=='available'?[['UPDATE NOW',function(){U.busy=true;drawU();Android.updateNow()}],['LATER',function(){Android.updateLater();closeU()}]]:[['OK',closeU]]}
-function drawU(){var b=$('updbtn');b.innerHTML='';ubtns().forEach(function(x,i){var d=document.createElement('div');d.textContent=x[0];if(i==U.sel)d.className='sel';d.addEventListener('click',x[1]);b.appendChild(d)})}
+function drawU(){var b=$('updbtn');b.innerHTML='';ubtns().forEach(function(x,i){var d=document.createElement('div');d.textContent=t(x[0]);if(i==U.sel)d.className='sel';d.addEventListener('click',x[1]);b.appendChild(d)})}
 function closeU(){U=null;$('upd').style.display='none'}
-function onUpdateProgress(p,t){if(!U){onStatus(t);return}
- $('updbar').style.visibility='visible';$('updbar').children[1].textContent=t;if(p>=0)$('updbar').firstChild.style.width=p+'%';
+function onUpdateProgress(p,s){if(!U){onStatus(s);return}
+ $('updbar').style.visibility='visible';$('updbar').children[1].textContent=s;if(p>=0)$('updbar').firstChild.style.width=p+'%';
  if(p<0){$('updbar').firstChild.style.width=0;U.busy=false;drawU()}}
 function nav(k){
  if(U){if(U.busy)return;var ub=ubtns();if(k=='left'||k=='right')U.sel=(U.sel+1)%ub.length;else if(k=='up'||k=='down')$('news').scrollTop+=k=='up'?-60:60;

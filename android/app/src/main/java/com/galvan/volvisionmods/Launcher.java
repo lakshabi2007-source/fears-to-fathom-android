@@ -43,7 +43,7 @@ import java.util.Locale;
  * (Auto / Bundled Turnip / System / Custom .zip/.so), saves, presets, and launches the game.
  */
 public class Launcher extends Activity {
-    private static final int PICK_FOLDER = 1, PICK_PACK = 2, PICK_DRIVER = 3, EXPORT_LOG = 4;
+    private static final int PICK_FOLDER = 1, PICK_PACK = 2, PICK_DRIVER = 3, EXPORT_LOG = 4, EXPORT_TEXTS = 5;
     static final String PREFS = "wdrecomp";
     static final String PREF_RES = "res_mode";     // 540 | 720 | 900 | native
     static final String PREF_PRESET = "gfx_preset"; // low | balanced | high
@@ -420,6 +420,36 @@ public class Launcher extends Activity {
         return sb.toString();
     }
 
+    /** What runtime/src/game_text.c and game_look.c wrote while the game ran, as one file: for translating the game. */
+    private void exportTexts() {
+        if (!new File(saveDir(this), "game_texts.txt").exists()) { status.setText(Words.t("Play the game for some minutes first, then try again")); return; }
+        Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("text/plain");
+        i.putExtra(Intent.EXTRA_TITLE, "galvan-texts.txt");
+        try { startActivityForResult(i, EXPORT_TEXTS); }
+        catch (Exception e) { status.setText(getString(R.string.status_log_export_failed, String.valueOf(e.getMessage()))); }
+    }
+    private void writeTexts(Uri uri) {
+        new Thread(() -> {
+            try (java.io.OutputStream o = getContentResolver().openOutputStream(uri, "wt")) {
+                if (o == null) throw new java.io.IOException("no file");
+                long all = 0;
+                for (String n : new String[] { "game_texts.txt", "game_look.txt" }) {
+                    File f = new File(saveDir(this), n);
+                    if (!f.exists()) continue;
+                    o.write(("==== " + n + "\n").getBytes(StandardCharsets.UTF_8));
+                    byte[] b = new byte[1 << 16];
+                    try (java.io.InputStream in = new java.io.FileInputStream(f)) { for (int k; (k = in.read(b)) > 0; all += k) o.write(b, 0, k); }
+                }
+                final int kb = (int) Math.max(1, all >> 10);
+                ui.post(() -> status.setText(getString(R.string.status_log_exported, kb)));
+            } catch (Exception e) {
+                ui.post(() -> status.setText(getString(R.string.status_log_export_failed, String.valueOf(e.getMessage()))));
+            }
+        }, "texts").start();
+    }
+
     private void exportRuntimeLog() {
         String ts = new java.text.SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new java.util.Date());
         Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
@@ -432,6 +462,8 @@ public class Launcher extends Activity {
             status.setText(getString(R.string.status_log_export_failed, String.valueOf(e.getMessage())));
         }
     }
+
+    @Override protected void attachBaseContext(android.content.Context c) { super.attachBaseContext(Words.wrap(c)); Words.load(c); }
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -660,6 +692,7 @@ public class Launcher extends Activity {
             o.put("driver", driverLabel(p));
             o.put("meter", p.getBoolean(PREF_FPSMETER, false) ? "On" : "Off");
             o.put("ver", BuildConfig.VERSION_NAME);
+            o.put("lang", Words.chosen(this)); o.put("speak", Words.language(this));
             o.put("cache", cacheSizeLabel());
             return o.toString();
         } catch (Exception e) {
@@ -676,12 +709,17 @@ public class Launcher extends Activity {
 
     private final class Bridge {
         @JavascriptInterface public String getState() { return stateJson(); }
+        @JavascriptInterface public String words() { return Words.json(Launcher.this); }
+        @JavascriptInterface public void language(String l) {
+            ui.post(() -> { if (importer != null) { js("onStatus(t('Please wait…'))"); return; } Words.choose(Launcher.this, l); recreate(); });
+        }
         @JavascriptInterface public void play() { ui.post(() -> { if (GameImporter.installed(gameDir(Launcher.this))) startGame(); }); }
         @JavascriptInterface public void chooseFolder() { ui.post(Launcher.this::pickFolder); }
         @JavascriptInterface public void importPack() { ui.post(Launcher.this::pickPack); }
         @JavascriptInterface public void importDriver() { ui.post(Launcher.this::pickDriver); }
         @JavascriptInterface public void copyLog() { ui.post(Launcher.this::copyRuntimeLog); }
         @JavascriptInterface public void exportLog() { ui.post(Launcher.this::exportRuntimeLog); }
+        @JavascriptInterface public void exportTexts() { ui.post(Launcher.this::exportTexts); }
         @JavascriptInterface public void clearCache() { ui.post(() -> { if (clearJitBtn != null) clearJitBtn.performClick(); pushState(); }); }
         @JavascriptInterface public void cancelImport() { ui.post(() -> { if (importer != null) importer.cancel(); }); }
         @JavascriptInterface public void quit() { ui.post(Launcher.this::finish); }
@@ -964,6 +1002,7 @@ public class Launcher extends Activity {
 
     @Override protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == EXPORT_TEXTS && res == RESULT_OK && data != null && data.getData() != null) { writeTexts(data.getData()); return; }
         if (req == EXPORT_LOG && res == RESULT_OK && data != null && data.getData() != null) {
             Uri uri = data.getData();
             new Thread(() -> {

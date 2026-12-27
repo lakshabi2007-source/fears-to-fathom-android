@@ -295,6 +295,9 @@ public class PadView extends View {
     /* ---- drawing ---- */
     /** a word with a dark edge */
     private void word(Canvas cv, String s, float x, float y, float size, int color) {
+        s = Words.t(s);
+        text.setTextSize(size);
+        size *= Math.min(1f, getWidth() * 0.96f / Math.max(1f, text.measureText(s)));       // (a sentence that is longer in another language)
         edge.setTextSize(size); edge.setColor(0xFF101010); edge.setAlpha(230); edge.setStrokeWidth(size * 0.24f);
         text.setTextSize(size); text.setColor(color);
         cv.drawText(s, x, y + size * 0.36f, edge);
@@ -544,7 +547,7 @@ public class PadView extends View {
         if (look.kind == PadLook.CLEAR) picture(cv, b.icon, b.cx + b.r * 0.03f, b.cy + b.r * 0.04f, b.r * 1.12f, 0xB0000000);     // (a shadow: seen on white too)
         if (look.kind == PadLook.PLASMA && !small) emblem(cv, b.icon, b.cx, b.cy, b.r, down);
         else picture(cv, b.icon, b.cx, b.cy, look.kind == PadLook.CLEAR ? b.r * 1.12f : b.r, c);
-        if (edit && !styles && b.icon != STAR && b.icon != KEYS && b.icon != EDIT) word(cv, (small ? "" : b.label + ": ") + bindName(b.bind), b.cx, b.cy + b.r * 1.26f, k * 12f, LINE);
+        if (edit && !styles && b.icon != STAR && b.icon != KEYS && b.icon != EDIT) word(cv, (small ? "" : Words.t(b.label) + ": ") + bindName(b.bind), b.cx, b.cy + b.r * 1.26f, k * 12f, LINE);
         else if (b.icon == EDIT) { if (!isPad()) word(cv, "CUSTOMIZE", b.cx, b.cy + b.r * 1.4f, k * 9.5f, 0xFFF2F2F2); }
         else if (!small) word(cv, b.label, b.cx, b.cy + b.r * 1.26f, k * Math.max(9.5f, b.r / k * 0.25f), 0xFFF2F2F2);
     }
@@ -648,7 +651,9 @@ public class PadView extends View {
         cv.drawRoundRect(r.left, r.top, r.right, r.bottom, u * 0.16f, u * 0.16f, fill);
         stroke.setColor(GREEN); stroke.setStrokeWidth(k * 1.6f);
         cv.drawRoundRect(r.left, r.top, r.right, r.bottom, u * 0.16f, u * 0.16f, stroke);
+        s = Words.t(s);
         text.setTextSize(size); text.setColor(Color.WHITE);
+        size *= Math.min(1f, r.width() * 0.92f / Math.max(1f, text.measureText(s))); text.setTextSize(size);
         cv.drawText(s, r.centerX(), r.centerY() + size * 0.36f, text);
     }
     private void drawEdit(Canvas cv) {
@@ -656,10 +661,10 @@ public class PadView extends View {
         cv.drawRect(0, 0, getWidth(), getHeight(), fill);
         if (pick != null) {
             String n = pick.icon == MINUS ? "The minus button" : pick.icon == MENU ? "The menu button" : pick.label;
-            word(cv, n + " presses:", getWidth() / 2f, getHeight() * 0.13f, u * 0.6f, Color.WHITE);
+            word(cv, Words.t("%s presses:", Words.t(n)), getWidth() / 2f, getHeight() * 0.13f, u * 0.6f, Color.WHITE);
             word(cv, "first 16: gamepad buttons, the others: keyboard keys", getWidth() / 2f, getHeight() * 0.2f, u * 0.34f, LINE);
             for (int i = 0; i < BINDS.length; i++) { cellBox(i, tmp); chip(cv, tmp, BIND_NAMES[i], u * 0.4f, BINDS[i] == pick.bind); }
-            String[] own = { "SMALLER", "SIZE " + own(pick), "BIGGER", "DONE" };
+            String[] own = { "SMALLER", Words.t("SIZE") + " " + own(pick), "BIGGER", "DONE" };
             for (int i = 0; i < 4; i++) { ownBox(i, tmp); chip(cv, tmp, own[i], u * 0.4f, i == 3); }
             cellBox(0, tmp);                                     // the button itself, left of the keys
             float x = pick.cx, y = pick.cy, r = pick.r;
@@ -681,7 +686,7 @@ public class PadView extends View {
         word(cv, "Drag a button to move it", getWidth() * (full ? 0.5f : 0.33f), getHeight() * (full ? 0.58f : 0.44f), u * 0.46f, Color.WHITE);
         if (!full) word(cv, "Tap a button: its size and what it presses", getWidth() * 0.33f, getHeight() * 0.52f, u * 0.46f, Color.WHITE);
         else word(cv, "Tap a button to change its size", getWidth() * 0.5f, getHeight() * 0.65f, u * 0.4f, Color.WHITE);
-        String[] chips = { "RESET", "STYLE", "SIZE " + size, "VISIBLE " + seen, grid ? "GRID ON" : "GRID OFF", "DONE" };
+        String[] chips = { "RESET", "STYLE", Words.t("SIZE") + " " + size, Words.t("VISIBLE") + " " + seen, grid ? "GRID ON" : "GRID OFF", "DONE" };
         for (int i = 0; i < 6; i++) { chipBox(i, tmp); chip(cv, tmp, chips[i], u * (full ? 0.36f : 0.4f), i == 5 || i == 1 || (i == 4 && grid)); }
     }
     private void editTouch(MotionEvent e) {

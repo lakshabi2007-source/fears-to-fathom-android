@@ -297,15 +297,17 @@ public class WdActivity extends SDLActivity {
         typeText.setSelection(typeText.getText().length());
         typeBar.addView(typeButton("Z", () -> press('Z')));
         typeBar.addView(typeText, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        typeBar.addView(typeButton("TYPE IT", () -> nativeType(typeText.getText().toString())));
-        typeBar.addView(typeButton("ENTER", () -> press(0x0D)));
-        typeBar.addView(typeButton("DEL", () -> press(0x08)));
+        typeBar.addView(typeButton(Words.t("TYPE IT"), () -> nativeType(typeText.getText().toString())));
+        typeBar.addView(typeButton(Words.t("ENTER"), () -> press(0x0D)));
+        typeBar.addView(typeButton(Words.t("DEL"), () -> press(0x08)));
         typeBar.addView(typeButton("\u2715", this::typing));
         RelativeLayout.LayoutParams p = new RelativeLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         p.addRule(RelativeLayout.ALIGN_PARENT_TOP);
         mLayout.addView(typeBar, p);
     }
     static native long[] nativeBootStats();
+
+    @Override protected void attachBaseContext(android.content.Context c) { super.attachBaseContext(Words.wrap(c)); Words.load(c); }
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);

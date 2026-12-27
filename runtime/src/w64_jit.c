@@ -352,6 +352,7 @@ int w64_jit_setup(const char *userdir)
     w64_jit_prepare();
     boxes_in_groups();
     { void look_start(void); look_start(); }          /* game_look.c */
+    { void text_start(void); text_start(); }          /* game_text.c */
     uint64_t comp = 0, cached = 0, ahead = 0;
     w64_jit_stats(&comp, &cached);
     w64_jit_ahead(&ahead, NULL, NULL);

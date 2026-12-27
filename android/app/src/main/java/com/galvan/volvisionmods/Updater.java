@@ -101,7 +101,7 @@ final class Updater {
                 JSONObject apk = null;
                 JSONArray as = r.optJSONArray("assets");
                 for (int i = 0; as != null && i < as.length(); i++) if (as.getJSONObject(i).optString("name").endsWith(".apk")) apk = as.getJSONObject(i);
-                if (apk == null || compare(v, version(a)) <= 0) { if (asked) page.progress(-1, "You have the newest version (" + version(a) + ")"); return; }
+                if (apk == null || compare(v, version(a)) <= 0) { if (asked) page.progress(-1, Words.t("You have the newest version (%s)", version(a))); return; }
                 if (!apk.optString("browser_download_url").startsWith("https://github.com/" + REPO + "/releases/download/")) throw new IOException("unexpected address");
                 apk.put("version", v);
                 found = apk;
@@ -110,7 +110,7 @@ final class Updater {
                 if (!asked && v.equals(p.getString("later", "")) && System.currentTimeMillis() - p.getLong("later_at", 0) < LATER) return;
                 send("available", v, notes, apk.optLong("size"));
             } catch (Exception e) {
-                if (asked) page.progress(-1, "Could not look for updates. Check your internet connection.");
+                if (asked) page.progress(-1, Words.t("Could not look for updates. Check your internet connection."));
             }
         }).start();
     }
@@ -125,7 +125,7 @@ final class Updater {
         JSONObject f = found;
         if (f == null || busy) return;
         if (!a.getPackageManager().canRequestPackageInstalls()) {
-            page.progress(-1, "Allow installing for this app, come back and press Update again");
+            page.progress(-1, Words.t("Allow installing for this app, come back and press Update again"));
             try { a.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + a.getPackageName()))); } catch (Exception ignored) { }
             return;
         }
@@ -135,11 +135,11 @@ final class Updater {
             try {
                 download(f, apk);
                 verify(apk);
-                page.progress(100, "Opening Android's installer");
+                page.progress(100, Words.t("Opening Android's installer"));
                 hand(apk);
             } catch (Exception e) {
                 apk.delete();
-                page.progress(-1, "Update failed: " + e.getMessage());
+                page.progress(-1, Words.t("Update failed: %s", e.getMessage()));
             }
             busy = false;
         }).start();
@@ -179,7 +179,7 @@ final class Updater {
                 sha.update(b, 0, n);
                 got += n;
                 int pc = size > 0 ? (int) (got * 99 / size) : 0;
-                if (pc != said) { said = pc; page.progress(pc, "Downloading " + pc + "%"); }
+                if (pc != said) { said = pc; page.progress(pc, Words.t("Downloading %s%%", pc)); }
             }
         } finally { c.disconnect(); }
         if (got != size) throw new IOException("the download was cut off");
@@ -231,8 +231,8 @@ final class Updater {
                 if (st == PackageInstaller.STATUS_PENDING_USER_ACTION) {
                     Intent ask = i.getParcelableExtra(Intent.EXTRA_INTENT);
                     if (ask != null) a.startActivity(ask);
-                } else if (st == PackageInstaller.STATUS_FAILURE_ABORTED) page.progress(-1, "Update cancelled");
-                else if (st != PackageInstaller.STATUS_SUCCESS) page.progress(-1, "Android did not install it: " + i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE));
+                } else if (st == PackageInstaller.STATUS_FAILURE_ABORTED) page.progress(-1, Words.t("Update cancelled"));
+                else if (st != PackageInstaller.STATUS_SUCCESS) page.progress(-1, Words.t("Android did not install it: %s", i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)));
             }
         };
         if (Build.VERSION.SDK_INT >= 33) a.registerReceiver(receiver, new IntentFilter(action), Context.RECEIVER_NOT_EXPORTED);

@@ -41,6 +41,9 @@ static uint64_t main_cpu_ns(void) {
     return v;
 }
 
+static uint64_t burst_until;
+static int pause_now(uint64_t now) { return twice_60 && (s.lv == 1 || (s.lv == 0 && now < burst_until)); }
+
 static const char *step_name(void) {
     if (!twice_60) return "";
     return s.lv == 0 ? ", shown at 120" : s.lv == 1 ? ", made pictures paused" : ", shown at 60";
@@ -63,7 +66,7 @@ static void judge(uint64_t now, int target, int steady, double fps, double work,
         s.hold_until = now + (s.hold ? s.hold : 12000000000ull);
         s.lv++; s.bad = 0; s.tried = 0; s.down_at = now;
         if (twice_60 && s.lv == 1 && gpu >= 0 && gpu < 60) s.lv = 2;       /* the chip is not the limit: a pause would not help */
-        usf_fg_pause = twice_60 && s.lv == 1;
+        usf_fg_pause = pause_now(now);
         w64_log("[steady] %.0f fps, main thread %.1f ms, GPU %d%%: %d fps now%s", fps, work, gpu, rates[s.lv], step_name());
         return;
     }
@@ -79,7 +82,7 @@ static void judge(uint64_t now, int target, int steady, double fps, double work,
     if (s.good < 3) return;
     s.lv--; s.good = 0; s.tried = 1; s.up_at = now;
     if (twice_60 && s.lv == 1) s.down_at = now;
-    usf_fg_pause = twice_60 && s.lv == 1;
+    usf_fg_pause = pause_now(now);
     w64_log("[steady] main thread %.1f ms, GPU %d%%: %d fps now%s", work, gpu, rates[s.lv], step_name());
 }
 
@@ -96,6 +99,21 @@ int usf_rate(uint64_t now, int cap, int steady) {
     int film = film_present(now, target);                /* a film is on the screen: its rate, and nothing is judged by it */
     if (film) { s.start = now; s.cpu = main_cpu_ns(); s.frames = 0; return film; }
     s.frames++;
+    /* A burst, an alien's power for example, is over before the 12 s of judge(): the made pictures stop within a second and come back
+     * 4 s after the last slow second. */
+    if (twice_60 && s.lv == 0 && steady) {
+        static uint64_t from; static int n, told;
+        n++;
+        if (now - from >= 700000000ull) {
+            double f = n / ((double)(now - from) / 1e9);
+            if (from && now - from < 1500000000ull && f > 10 && f < 60 * 0.87) {
+                if (now >= burst_until && told < 40) { told++; w64_log("[steady] %.0f fps: made pictures paused for the moment", f); }
+                burst_until = now + 4000000000ull;
+            }
+            from = now; n = 0;
+        }
+    }
+    usf_fg_pause = pause_now(now);
     if (now - s.start >= 4000000000ull) {
         uint64_t c = main_cpu_ns();
         double t = (double)(now - s.start) / 1e9;

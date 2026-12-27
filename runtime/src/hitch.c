@@ -100,6 +100,10 @@ static int put_causes(char *b, size_t cap, const cause_t *c, double least_ms)
     return len;
 }
 
+extern volatile int usf_gpu_busy;                          /* steady.c */
+static int g_drop;
+int hitch_drop(void) { return __atomic_exchange_n(&g_drop, 0, __ATOMIC_ACQ_REL); }
+
 /* At each Present, on the thread that presents. */
 void hitch_frame(uint64_t now, int fps)
 {
@@ -144,6 +148,40 @@ void hitch_frame(uint64_t now, int fps)
     for (int k = 0; k < K_N; k++) {
         g_sum[k].ns += c[k].ns; g_sum[k].n += c[k].n;
         if (c[k].longest > g_sum[k].longest) { g_sum[k].longest = c[k].longest; memcpy(g_sum[k].who, c[k].who, 16); }
+    }
+    /* A second with a fifth of its pictures missing, after good ones (an alien's power, a street full of people): what worked, what
+     * was waited for, and the graphics work of the next picture (gfx/dxvk/prepare.py asks hitch_drop). */
+    static uint64_t sec, drop_at, d_sum[MAXT];
+    static cause_t c_sum[K_N];
+    static int sec_n, good, sec_cur = -1;
+    if (sec_cur != cur) { sec_cur = cur; memset(d_sum, 0, sizeof d_sum); }
+    for (int i = 0; i < nt; i++) d_sum[i] += d[i];
+    for (int k = 0; k < K_N; k++) {
+        c_sum[k].ns += c[k].ns; c_sum[k].n += c[k].n;
+        if (c[k].longest > c_sum[k].longest) { c_sum[k].longest = c[k].longest; memcpy(c_sum[k].who, c[k].who, 16); }
+    }
+    if (!sec) sec = now;
+    sec_n++;
+    if (now - sec >= 1000000000ull) {
+        double got = sec_n / ((now - sec) / 1e9);
+        if (got >= fps * 0.9) good++;
+        else if (got < fps * 0.8 && good >= 2 && now - drop_at > 12000000000ull) {
+            char w[400] = "", y[700];
+            int len = 0;
+            for (int r = 0; r < 6; r++) {
+                int m = -1;
+                for (int i = 0; i < nt; i++) if (d_sum[i] / (unsigned)sec_n > 500000 && (m < 0 || d_sum[i] > d_sum[m])) m = i;
+                if (m < 0) break;
+                len += snprintf(w + len, sizeof w - (size_t)len, "%s%s %.1f", len ? ", " : "", g_thr[cur][m].name, d_sum[m] / 1e6 / sec_n);
+                d_sum[m] = 0;
+            }
+            put_causes(y, sizeof y, c_sum, 10.0);
+            w64_log("[drop] %.0f pictures in this second instead of %d, GPU busy %d%% | work for a picture: %s | %s", got, fps, usf_gpu_busy, w, y[0] ? y : "nothing known");
+            drop_at = now; good = 0;
+            __atomic_store_n(&g_drop, 1, __ATOMIC_RELEASE);
+        } else good = got < fps * 0.8 ? 0 : good;
+        sec = now; sec_n = 0;
+        memset(d_sum, 0, sizeof d_sum); memset(c_sum, 0, sizeof c_sum);
     }
     char a[700], b[400];
     if (ms > want * 1.5 && told < 10 && total < 160) {

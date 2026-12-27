@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.3.6
+- Alien powers: the particle programs are prepared in the background as soon as the game makes them. Before, the picture stopped until each was ready, up to half a second the first time.
+- Alien powers with frame generation from 60 to 120: the made pictures pause within a second when the game gets slower, and come back when it is over.
+- The log says what a sudden drop of the FPS came from.
+- The game's own texts are collected while it runs (LOGS, Save the game's texts), so that they can be translated too.
+- The app speaks English, Hindi, Spanish and Arabic: launcher, touch buttons and messages. It follows the phone's language; the button at the top left of the launcher changes it.
+
 ## v0.3.5
 - Frame generation from 60 to 120: when the graphics chip cannot keep up, only the made pictures pause and the game stays at 60. Before, the game went down to 30 at once. 30 shown at 60 is the last step.
 - Frame generation from 60 to 120: shorter waits for the chip's answers about hidden objects.
