@@ -9,8 +9,8 @@ android {
         applicationId = "com.galvan.volvisionmods"
         minSdk = 29
         targetSdk = 35
-        versionCode = 36
-        versionName = "0.3.6"
+        versionCode = 37
+        versionName = "0.3.7"
         ndk { abiFilters += "arm64-v8a" }
         val isLazy = System.getenv("WD_LAZY_JIT") != "0"
         buildConfigField("boolean", "LAZY_JIT", isLazy.toString())

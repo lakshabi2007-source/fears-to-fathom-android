@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.3.7
+- Frame generation also starts with the phone's own Qualcomm driver ("System").
+- The game's own words can be shown in the chosen language, once there is a list of them.
+
 ## v0.3.6
 - Alien powers: the particle programs are prepared in the background as soon as the game makes them. Before, the picture stopped until each was ready, up to half a second the first time.
 - Alien powers with frame generation from 60 to 120: the made pictures pause within a second when the game gets slower, and come back when it is over.

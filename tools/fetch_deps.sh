@@ -61,5 +61,6 @@ if [ ! -d bloodframe/.git ]; then
   git -C bloodframe checkout -q FETCH_HEAD
   git -C bloodframe submodule update -q --init --depth 1 thirdparty/pe-parse thirdparty/volk
 fi
+python3 "$ROOT/tools/bloodframe_memory.py" "$TP/bloodframe"
 
 echo "third_party ready"
