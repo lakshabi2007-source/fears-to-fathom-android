@@ -1,5 +1,8 @@
 # Changelog
 
+## v0.3.4
+- Frame generation from 60 to 120 for strong phones with a 120 Hz screen: tap Frame generation once more (Off, 30 → 60, 60 → 120). When the phone cannot hold 60, it is shown 30 at 60 until it can. Not tested on a phone yet.
+
 ## v0.3.3
 - An imported graphics driver that crashes the game, or stops: the launcher offers the built-in Turnip or the system's driver for the next start. The imported one stays in the list. (The idea: Ultimate_Spider_Man_Android.)
 - Processors before ARMv8.4 (Cortex-A55, A76, A78: Dimensity 6300, 7050, 8100, Snapdragon 7 Gen 1 and others): no address test before each ordered access to memory any more; the few that are not aligned are repaired when they happen, as on newer processors since 0.2. Not tested on such a phone yet. Their translated code is made again at the first start. (The idea: outlast-re.)

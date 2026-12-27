@@ -21,6 +21,7 @@ import java.security.MessageDigest;
  */
 final class FrameGen {
     static final String PREF = "frame_gen";
+    private static final String PREF_120 = "frame_gen_120";
     private static final String FROM = "https://huggingface.co/eugeniosegala/MAKO-FG/resolve/18d7d690515a658c993f84029b245cb710cb83f2/";
     private static final String[][] FILES = {
         { "LICENSE", "e990112837dcd5af880065d292f22f394f87c69912f957eabc54dc0285c6a7fc" },
@@ -46,10 +47,26 @@ final class FrameGen {
 
     interface Told { void say(String text, boolean over); }
 
-    /** Off, or on; the first time it asks before it fetches the model. */
+    private static boolean screen120(Activity a) {
+        for (android.view.Display.Mode m : a.getWindowManager().getDefaultDisplay().getSupportedModes()) if (Math.round(m.getRefreshRate()) % 120 == 0) return true;
+        return false;
+    }
+    /** 60 shown at 120, for strong phones with a 120 Hz screen; otherwise 30 shown at 60. */
+    static boolean twice(Activity a) {
+        return on(a) && a.getSharedPreferences(Launcher.PREFS, Activity.MODE_PRIVATE).getBoolean(PREF_120, false) && screen120(a);
+    }
+    static String label(Activity a) { return !on(a) ? "off" : twice(a) ? "60 → 120" : "30 → 60"; }
+
+    /** Off, 30 to 60, 60 to 120 (on a 120 Hz screen), off; the first time it asks before it fetches the model. */
     static void toggle(Activity a, Told t) {
         SharedPreferences p = a.getSharedPreferences(Launcher.PREFS, Activity.MODE_PRIVATE);
-        if (on(a)) { p.edit().putBoolean(PREF, false).apply(); t.say("", true); return; }
+        if (on(a)) {
+            boolean up = !twice(a) && screen120(a);
+            p.edit().putBoolean(PREF, up).putBoolean(PREF_120, up).apply();
+            t.say(up ? a.getString(R.string.fg_120) : "", true);
+            return;
+        }
+        p.edit().putBoolean(PREF_120, false).apply();
         if (ready(a)) { p.edit().putBoolean(PREF, true).apply(); t.say("", true); return; }
         new AlertDialog.Builder(a)
             .setTitle(R.string.fg_title).setMessage(R.string.fg_ask)

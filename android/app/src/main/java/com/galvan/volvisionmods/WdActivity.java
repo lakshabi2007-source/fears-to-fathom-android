@@ -386,8 +386,10 @@ public class WdActivity extends SDLActivity {
         /* Frame generation: an even 30 from the game, one made picture between each two */
         String fg = in != null ? in.getStringExtra("fg_model") : null;
         if (fg != null) {
-            steady = false;
-            fpsCap = 30;
+            boolean twice = in.getBooleanExtra("fg_twice", false);   /* or an even 60, shown at 120; 30 shown at 60 while the phone cannot hold it */
+            steady = twice;
+            fpsCap = twice ? 60 : 30;
+            nativeSetenv("W64_FG_TWICE", twice ? "1" : "0");
             android.graphics.Point px = new android.graphics.Point();
             getWindowManager().getDefaultDisplay().getRealSize(px);
             nativeSetenv("W64_VIEW", Math.max(px.x, px.y) + "x" + Math.min(px.x, px.y));

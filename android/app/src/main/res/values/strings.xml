@@ -31,7 +31,8 @@
     <string name="fg_getting">Frame generation model: file %1$d of %2$d</string>
     <string name="fg_on">Frame generation is on</string>
     <string name="fg_failed">Frame generation: %1$s</string>
-    <string name="fg_fixed">Fixed at 30 → 60 while frame generation is on</string>
+    <string name="fg_fixed">Fixed at %1$s while frame generation is on</string>
+    <string name="fg_120">60 → 120: for strong phones. It takes more battery and gets warmer.</string>
     <string name="fps_60">60 FPS (Smooth)</string>
     <string name="setting_driver">Vulkan Driver: %1$s</string>
     <string name="drv_auto">Auto (Turnip on Adreno 6xx, 725 and 730, else System)</string>

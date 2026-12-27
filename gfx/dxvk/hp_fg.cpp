@@ -10,6 +10,7 @@
 //   Android's compositor in a layer above the game's surface (no swap chain, no further copy).
 //
 // W64_FG=1 turns it on, W64_FG_MODEL is the folder of the MAKO-FG model, W64_FG_DLL a Lossless.dll of the player's own.
+// W64_FG_TWICE=1: from 60 to 120 pictures a second instead of 30 to 60.
 #include "src/dxvk/dxvk_device.h"
 #include "src/dxvk/dxvk_context.h"
 #include "src/dxvk/dxvk_swapchain_blitter.h"
@@ -137,7 +138,8 @@ public:
             c.config.dll_path = mako ? nullptr : dll;
             std::memcpy(c.config.device_uuid, id.deviceUUID, 16);
             std::memcpy(c.config.driver_uuid, id.driverUUID, 16);
-            c.config.flow_scale = 0.6f;
+            const char* twice = getenv("W64_FG_TWICE");
+            c.config.flow_scale = twice && *twice == '1' ? 0.5f : 0.6f;   // 60 to 120: half the time for it, and half the movement
             c.config.performance = 1;
             c.config.generation_count = 1;
             c.config.shared_format = VK_FORMAT_R8G8B8A8_UNORM;

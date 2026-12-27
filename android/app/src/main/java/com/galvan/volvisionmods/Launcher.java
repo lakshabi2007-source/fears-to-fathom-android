@@ -297,7 +297,7 @@ public class Launcher extends Activity {
         sb.append("Launcher Settings: res=").append(p.getString(PREF_RES, defaultRes()))
           .append(" preset=").append(p.getString(PREF_PRESET, defaultPreset()))
           .append(" fps=").append(p.getInt(PREF_FPS, defaultFps()) == FPS_STEADY ? "steady" : String.valueOf(p.getInt(PREF_FPS, defaultFps())))
-          .append(" framegen=").append(FrameGen.on(this))
+          .append(" framegen=").append(FrameGen.label(this))
           .append(" driver=").append(p.getString(VulkanDriverManager.PREF_DRIVER_MODE, "auto"))
           .append(" touch=").append(p.getString(PREF_TOUCH, "auto")).append('\n');
         VulkanDriverManager.CustomDriver cd = VulkanDriverManager.findSelected(this, p);
@@ -653,8 +653,8 @@ public class Launcher extends Activity {
             o.put("res", "native".equals(res) ? "Native" : res + "p");
             String pre = p.getString(PREF_PRESET, defaultPreset());
             o.put("preset", pre.substring(0, 1).toUpperCase(Locale.ROOT) + pre.substring(1));
-            o.put("fg", FrameGen.on(this) ? "On · 30 → 60" : "Off");
-            if (FrameGen.on(this)) o.put("fps", "30 → 60"); else o.put("fps", p.getInt(PREF_FPS, defaultFps()) == FPS_STEADY ? "STEADY" : p.getInt(PREF_FPS, defaultFps()) + " FPS");
+            o.put("fg", FrameGen.on(this) ? "On · " + FrameGen.label(this) : "Off");
+            if (FrameGen.on(this)) o.put("fps", FrameGen.label(this)); else o.put("fps", p.getInt(PREF_FPS, defaultFps()) == FPS_STEADY ? "STEADY" : p.getInt(PREF_FPS, defaultFps()) + " FPS");
             String t = p.getString(PREF_TOUCH, "auto");
             o.put("touch", t.substring(0, 1).toUpperCase(Locale.ROOT) + t.substring(1));
             o.put("driver", driverLabel(p));
@@ -697,7 +697,7 @@ public class Launcher extends Activity {
                 if ("res".equals(key)) resBtn.performClick();
                 else if ("preset".equals(key)) presetBtn.performClick();
                 else if ("fps".equals(key)) {
-                    if (FrameGen.on(Launcher.this)) js("onStatus(" + JSONObject.quote(getString(R.string.fg_fixed)) + ")");
+                    if (FrameGen.on(Launcher.this)) js("onStatus(" + JSONObject.quote(getString(R.string.fg_fixed, FrameGen.label(Launcher.this))) + ")");
                     else fpsBtn.performClick();
                 }
                 else if ("touch".equals(key)) touchBtn.performClick();
@@ -923,6 +923,7 @@ public class Launcher extends Activity {
         i.putExtra("fps_cap", p.getInt(PREF_FPS, defaultFps()));
         if (FrameGen.on(this)) {
             i.putExtra("fg_model", FrameGen.model(this).getAbsolutePath());
+            i.putExtra("fg_twice", FrameGen.twice(this));
             if (FrameGen.dll(this).isFile()) i.putExtra("fg_dll", FrameGen.dll(this).getAbsolutePath());
         }
         i.putExtra("touch_mode", p.getString(PREF_TOUCH, "auto"));

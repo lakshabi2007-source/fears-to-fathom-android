@@ -9,7 +9,9 @@
  * phone took the graphics chip's clock down as well, so that 30 did not hold either: 22 to 29.) So the first answer to "too slow"
  * is the chip's highest clock (gpu_boost.c), a lower rate only the second.
  * Up: the main thread's and the graphics chip's work would fit into the shorter time with some room, for 12 s; when a step up
- * turns out wrong, the next try waits twice as long. */
+ * turns out wrong, the next try waits twice as long.
+ *
+ * With frame generation from 60 to 120 (W64_FG_TWICE=1) the rates are 60 and 30: a phone that cannot hold 60 is shown 30 at 60. */
 #include "w64.h"
 #include "film.h"
 #include <stdio.h>
@@ -71,7 +73,9 @@ static void judge(uint64_t now, int target, int steady, double fps, double work,
 int usf_rate(uint64_t now, int cap, int steady) {
     if (!s.start) {
         const char *hz = getenv("W64_DISPLAY_HZ");
-        if (hz && *hz && atoi(hz) < 110) { rates[1] = 40; lowest = 1; }
+        const char *twice = getenv("W64_FG_TWICE");
+        if (twice && *twice == '1') { rates[1] = 30; lowest = 1; }
+        else if (hz && *hz && atoi(hz) < 110) { rates[1] = 40; lowest = 1; }
         s.start = now; s.cpu = main_cpu_ns();
     }
     int target = steady ? rates[s.lv] : cap;
