@@ -957,6 +957,7 @@ public class Launcher extends Activity {
         i.putExtra("user_dir", userDir(this).getAbsolutePath());
         i.putExtra("save_dir", saveDir(this).getAbsolutePath());
         i.putExtra("res_mode", p.getString(PREF_RES, defaultRes()));
+        GameText.install(this, gameDir(this), userDir(this), Words.language(this));
         i.putExtra("gfx_preset", p.getString(PREF_PRESET, defaultPreset()));
         i.putExtra("fps_cap", p.getInt(PREF_FPS, defaultFps()));
         if (FrameGen.on(this)) {
