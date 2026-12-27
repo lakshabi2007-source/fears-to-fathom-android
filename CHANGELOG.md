@@ -3,6 +3,7 @@
 ## v0.3.7
 - Frame generation also starts with the phone's own Qualcomm driver ("System").
 - The game's own words can be shown in the chosen language, once there is a list of them.
+- Heat: the graphics chip no longer gets its highest clock for minutes because of one short stop or while it is not the limit; that made the phone hot and the processor slow.
 
 ## v0.3.6
 - Alien powers: the particle programs are prepared in the background as soon as the game makes them. Before, the picture stopped until each was ready, up to half a second the first time.

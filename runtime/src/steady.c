@@ -59,8 +59,10 @@ static void judge(uint64_t now, int target, int steady, double fps, double work,
         s.bad++;
         /* (Not when the main thread is the limit: on a hot phone the graphics chip's heat takes the processor's clock down, 2.9 to
          * 1.3 GHz in 0.2.0's log, and the pictures come later still.) */
-        /* (On a hot phone not for a chip that is half idle, 0.2.8's log.) */
-        if (gpu >= (usf_hot ? 65 : 45) && work < have * 0.8) gpu_kgsl_faster();
+        /* (Nor for a chip that has pauses anyway, or for one slow window: 0.3.6's log, 27.12.: a half second of loading in the menu, 49 % busy,
+         * and new alien powers in a fight, 61 % busy, each took the highest clock for minutes. The phone got hot, the processor went from
+         * 2.5 to 1.2 GHz, and the game from 30 to 25.) */
+        if (s.bad >= 2 && gpu >= (usf_hot ? 80 : 65) && work < have * 0.8) gpu_kgsl_faster();
         if (!steady || s.bad < 3 || s.lv == lowest) return;
         if (s.tried && now - s.up_at < 40000000000ull) { s.hold = s.hold ? s.hold * 2 : 24000000000ull; if (s.hold > 200000000000ull) s.hold = 200000000000ull; }
         s.hold_until = now + (s.hold ? s.hold : 12000000000ull);
