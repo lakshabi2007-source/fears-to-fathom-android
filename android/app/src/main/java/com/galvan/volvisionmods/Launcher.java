@@ -13,6 +13,7 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Log;
 import android.util.TypedValue;
 import android.view.KeyEvent;
 import android.view.View;
@@ -126,8 +127,137 @@ public class Launcher extends Activity {
         for (File o : allObbDirs(a)) {
             if (GameImporter.installed(o)) return o;
         }
+        String own = a.getSharedPreferences(PREFS, MODE_PRIVATE).getString(PREF_FOUND, null);
+        if (own != null && GameImporter.installed(new File(own))) return new File(own);
         return bestImportDir(a);
     }
+
+    /* ---------------- the game found by itself (GameFinder) ---------------- */
+    static final String PREF_FOUND = "found_dir", PREF_TOLD = "found_told";
+    private boolean finding, wantsAccess, looked;
+
+    /** May this app look through the phone's storage? */
+    private boolean access() {
+        if (Build.VERSION.SDK_INT >= 30) return Environment.isExternalStorageManager();
+        return checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) == android.content.pm.PackageManager.PERMISSION_GRANTED;
+    }
+    private void askAccess() {
+        wantsAccess = true;
+        if (Build.VERSION.SDK_INT < 30) { requestPermissions(new String[] { android.Manifest.permission.READ_EXTERNAL_STORAGE }, 7); return; }
+        try {
+            startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:" + getPackageName())));
+        } catch (Exception e) {
+            try { startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)); }
+            catch (Exception none) { wantsAccess = false; pickFolder(); }
+        }
+    }
+    @Override public void onRequestPermissionsResult(int code, String[] what, int[] got) {
+        super.onRequestPermissionsResult(code, what, got);
+        if (code == 7) { wantsAccess = false; if (access()) find(); }
+    }
+    private List<File> storageRoots() {
+        List<File> out = new ArrayList<>();
+        out.add(Environment.getExternalStorageDirectory());
+        File[] ext = getExternalFilesDirs(null);
+        if (ext != null) for (File f : ext) {
+            int i = f == null ? -1 : f.getAbsolutePath().indexOf("/Android/");
+            File r = i > 0 ? new File(f.getAbsolutePath().substring(0, i)) : null;
+            if (r != null && !out.contains(r)) out.add(r);
+        }
+        return out;
+    }
+    /** The folder behind Android's own address for it ("primary:Download/GALVAN"). */
+    private static File pathOf(Uri tree) {
+        try {
+            String id = android.provider.DocumentsContract.getTreeDocumentId(tree);
+            int i = id.indexOf(':');
+            if (i < 0 || !"com.android.externalstorage.documents".equals(tree.getAuthority())) return null;
+            File base = "primary".equals(id.substring(0, i)) ? Environment.getExternalStorageDirectory() : new File("/storage", id.substring(0, i));
+            File f = i + 1 < id.length() ? new File(base, id.substring(i + 1)) : base;
+            return f.isDirectory() ? f : null;
+        } catch (Exception e) { return null; }
+    }
+    /** The pop-up: a small line, a big one, a title, lines, buttons { words, what it does }. */
+    private void card(String small, String big, String foot, String title, String[] lines, String[][] buttons, boolean wait) {
+        try {
+            JSONObject o = new JSONObject();
+            o.put("mode", "card"); o.put("small", small); o.put("big", big); o.put("foot", foot); o.put("title", title); o.put("wait", wait);
+            org.json.JSONArray l = new org.json.JSONArray(), b = new org.json.JSONArray();
+            for (String s : lines) l.put(s);
+            for (String[] x : buttons) b.put(new org.json.JSONArray().put(x[0]).put(x[1]));
+            o.put("lines", l); o.put("buttons", b);
+            js("onCard(" + o + ")");
+        } catch (org.json.JSONException ignored) { }
+    }
+    /** Once, when the start screen is ready. */
+    private void firstLook() {
+        if (looked || importer != null) return;
+        looked = true;
+        File g = gameDir(this);
+        SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
+        if (!GameImporter.installed(g)) find();
+        else if (!g.getAbsolutePath().equals(p.getString(PREF_TOLD, ""))) find();       // the first start with it: say so, once
+    }
+    private void find() {
+        if (finding || importer != null) return;
+        final File have = gameDir(this);
+        final boolean here = GameImporter.installed(have);
+        if (!here && !access()) {
+            card(Words.t("FIRST START"), Words.t("GAME FILES"), "GALVAN", Words.t("AUTO DETECT GAME FILES"),
+                new String[] { Words.t("The app finds your GALVAN folder by itself."), Words.t("Android asks you once: allow access to all files, then come back.") },
+                new String[][] { { Words.t("ALLOW"), "allow" }, { Words.t("CHOOSE FOLDER"), "folder" }, { Words.t("LATER"), "" } }, false);
+            return;
+        }
+        finding = true;
+        card(Words.t("AUTO DETECT"), "GALVAN", "", Words.t("FINDING GALVAN GAME FILES"), new String[] { Words.t("Please wait…") }, new String[0][], true);
+        new Thread(() -> {
+            final long t0 = System.currentTimeMillis();
+            GameFinder.Found f;
+            if (here) { f = new GameFinder.Found(); f.game = have; }
+            else f = GameFinder.look(storageRoots(), n -> js("onLooking(" + n + ")"));
+            long size = 0;
+            File[] paks = f.game == null ? null : new File(f.game, "Galvan/Content/Paks").listFiles();
+            if (paks != null) for (File x : paks) size += x.length();
+            final long left = 1600 - (System.currentTimeMillis() - t0), bytes = size;          // (long enough to be read)
+            if (left > 0) try { Thread.sleep(left); } catch (InterruptedException ignored) { }
+            Log.i("WDRecomp", "find: " + f.folders + " folders in " + f.millis + " ms, game " + f.game + ", pack " + f.pack + ", archive " + f.archive + ", part " + f.part);
+            ui.post(() -> { finding = false; if (!isFinishing() && !isDestroyed()) found(f, bytes); });
+        }, "find").start();
+    }
+    private void found(GameFinder.Found f, long bytes) {
+        SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
+        if (f.game != null) {
+            String at = f.game.getAbsolutePath();
+            SharedPreferences.Editor e = p.edit().putString(PREF_TOLD, at);
+            if (!at.contains("/Android/")) e.putString(PREF_FOUND, at);
+            e.apply();
+            refresh();
+            card(Words.t("AUTO DETECTED ✓"), Words.t("FILES FOUND"), bytes > 0 ? String.format(Locale.ROOT, "%.1f GB", bytes / 1e9) : "GALVAN", Words.t("YOU CAN PLAY NOW"),
+                new String[] { at }, new String[][] { { Words.t("PLAY"), "play" }, { Words.t("OK"), "" } }, false);
+            return;
+        }
+        List<String> lines = new ArrayList<>();
+        List<String[]> buttons = new ArrayList<>();
+        if (f.pack != null) {
+            packFound = f.pack;
+            lines.add(Words.t("A game pack is here: %s", f.pack.getName()));
+            buttons.add(new String[] { Words.t("UNPACK IT"), "unpack" });
+        } else {
+            lines.add(Words.t("Please check your game folder."));
+            if (f.part != null) {
+                lines.add(Words.t("Files are missing in %s:", f.part.getName()));
+                for (String m : f.missing) lines.add(m.substring(m.lastIndexOf('/') + 1));
+            } else if (f.archive != null) lines.add(Words.t("Unpack this file first: %s", f.archive.getName()));
+            else lines.add(Words.t("It has the folders Engine and Galvan in it. Put it into Download, then try again."));
+            buttons.add(new String[] { Words.t("TRY AGAIN"), "find" });
+        }
+        buttons.add(new String[] { Words.t("CHOOSE FOLDER"), "folder" });
+        buttons.add(new String[] { Words.t("LATER"), "" });
+        status.setText(Words.t("Game not found. Please check your game folder"));
+        card(Words.t("AUTO DETECT"), Words.t(f.pack != null ? "PACK FOUND" : "GAME NOT FOUND"), "GALVAN", Words.t(f.pack != null ? "UNPACK THE GAME?" : "GAME NOT FOUND"),
+            lines.toArray(new String[0]), buttons.toArray(new String[0][]), false);
+    }
+    private File packFound;
 
     /** Accessible save directory in Android/media/<pkg>/saves with .nomedia (falls back to userDir/steam_saves). */
     @SuppressWarnings("deprecation")
@@ -715,6 +845,19 @@ public class Launcher extends Activity {
             ui.post(() -> { if (importer != null) { js("onStatus(t('Please wait…'))"); return; } Words.choose(Launcher.this, l); recreate(); });
         }
         @JavascriptInterface public void play() { ui.post(() -> { if (GameImporter.installed(gameDir(Launcher.this))) startGame(); }); }
+        @JavascriptInterface public void findGame() { ui.post(() -> { getSharedPreferences(PREFS, MODE_PRIVATE).edit().remove(PREF_TOLD).apply(); find(); }); }
+        @JavascriptInterface public void card(String does) {
+            ui.post(() -> {
+                switch (does) {
+                    case "allow": askAccess(); break;
+                    case "find": find(); break;
+                    case "folder": pickFolder(); break;
+                    case "play": if (GameImporter.installed(gameDir(Launcher.this))) startGame(); break;
+                    case "unpack": if (packFound != null && importer == null) unpack(packFound, null); break;
+                    default: break;
+                }
+            });
+        }
         @JavascriptInterface public void chooseFolder() { ui.post(Launcher.this::pickFolder); }
         @JavascriptInterface public void importPack() { ui.post(Launcher.this::pickPack); }
         @JavascriptInterface public void importDriver() { ui.post(Launcher.this::pickDriver); }
@@ -724,7 +867,7 @@ public class Launcher extends Activity {
         @JavascriptInterface public void clearCache() { ui.post(() -> { if (clearJitBtn != null) clearJitBtn.performClick(); pushState(); }); }
         @JavascriptInterface public void cancelImport() { ui.post(() -> { if (importer != null) importer.cancel(); }); }
         @JavascriptInterface public void quit() { ui.post(Launcher.this::finish); }
-        @JavascriptInterface public void ready() { ui.post(() -> updater.start()); }
+        @JavascriptInterface public void ready() { ui.post(() -> { firstLook(); updater.start(); }); }
         @JavascriptInterface public void checkUpdate() { updater.check(true); }
         @JavascriptInterface public void updateNow() { ui.post(() -> updater.install()); }
         @JavascriptInterface public void updateLater() { updater.later(); }
@@ -832,6 +975,7 @@ public class Launcher extends Activity {
         updateJitCacheButton();
         updateSettingButtons();
         if (play != null && importer == null) refresh();
+        if (wantsAccess && Build.VERSION.SDK_INT >= 30) { wantsAccess = false; if (access()) find(); }
         /* 0.2.7 has a newer Turnip of its own: who had an imported one that stopped gets it, once. The other stays in the list. */
         SharedPreferences sp = getSharedPreferences(PREFS, MODE_PRIVATE);
         if (!sp.getBoolean("own_turnip", false)) {
@@ -895,7 +1039,7 @@ public class Launcher extends Activity {
         List<File> packSearch = new ArrayList<>(allObbDirs(this));
         packSearch.add(GameImporter.HUB_FALLBACK);
         File pack = ok ? null : GameImporter.findPack(packSearch);
-        if (pack != null && importer == null) { unpack(pack, pack::delete); return; }
+        if (pack != null && importer == null) { unpack(pack, pack.getParentFile() != null && pack.getParentFile().equals(GameImporter.HUB_FALLBACK) ? null : pack::delete); return; }
         play.setEnabled(ok);
         if (ok) {
             String src;
@@ -1055,6 +1199,9 @@ public class Launcher extends Activity {
         }
         if (req != PICK_FOLDER || res != RESULT_OK || data == null || data.getData() == null) return;
         Uri tree = data.getData();
+        File there = access() ? pathOf(tree) : null;                    // readable as it is: played from there, no copy
+        GameFinder.Found f = there == null ? null : GameFinder.look(java.util.Collections.singletonList(there), n -> { });
+        if (f != null && f.game != null) { found(f, 0); return; }
         setBusy(true);
         File dest = bestImportDir(this);
         importer = new GameImporter(this, dest, (file, done, total, bps) -> ui.post(() -> {

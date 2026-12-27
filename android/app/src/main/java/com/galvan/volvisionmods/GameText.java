@@ -33,7 +33,11 @@ final class GameText {
     private GameText() { }
 
     static void install(Context c, File game, File user, String language) {
-        File dir = new File(game, "Galvan/Content/Localization/Game");
+        /* the player's own folder (GameFinder) stays as it is: then they go into the folder whose files go before the game's */
+        boolean ours = game.getAbsolutePath().contains("/Android/");
+        File over = new File(user, "game_overlay/Galvan/Content/Localization/Game");
+        if (ours) { new File(over, "en/Game.locres").delete(); new File(over, "Game.locmeta").delete(); }
+        File dir = ours ? new File(game, "Galvan/Content/Localization/Game") : over;
         File font = new File(user, "game_overlay/Engine/Content/SlateDebug/Fonts/LastResort.ttf");
         try {
             List<String[]> rows = "en".equals(language) ? null : read(c, language);

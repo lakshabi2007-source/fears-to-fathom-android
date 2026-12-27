@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.3.11
+- The game files are found by themselves: on the first start a pop-up says "Finding GALVAN game files, please wait", then "Files found, you can play now". If there is no game, it says to check the game folder, and names missing files or an archive that has to be unpacked first.
+- The game is played from the folder it was found in, on the phone or the SD card. Nothing is copied and nothing is written there. Android asks once for access to all files; without it, a folder can be chosen as before.
+- GAME FILES has "Find game files" to look again.
+
 ## v0.3.10
 - UNLOCK ALL ALIENS works another way: each alien is unlocked as the game's own vending machine does it. In 0.3.9 the button changed nothing. If the game's way fails, the mark "unlocked" is added by the engine itself.
 - 42 aliens can be unlocked; 26 more are in the game's list but not finished, and are left alone.

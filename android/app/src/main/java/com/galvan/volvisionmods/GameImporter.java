@@ -90,9 +90,13 @@ final class GameImporter {
         return cur.isFile();
     }
 
-    static boolean installed(File dir) {
-        return hasRelFileCI(dir, MAIN_EXE) && hasRelFileCI(dir, MAIN_DLL) && hasRelFileCI(dir, MAIN_DAT) && hasRelFileCI(dir, MAIN_UCAS);
+    static final String[] NEEDED = { MAIN_EXE, MAIN_DLL, MAIN_DAT, MAIN_UCAS };
+    static List<String> missing(File dir) {
+        List<String> no = new ArrayList<>();
+        for (String f : NEEDED) if (!hasRelFileCI(dir, f)) no.add(f);
+        return no;
     }
+    static boolean installed(File dir) { return dir != null && missing(dir).isEmpty(); }
 
     static long freeBytes(File dir) {
         try {
