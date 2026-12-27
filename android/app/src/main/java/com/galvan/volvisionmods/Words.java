@@ -19,7 +19,7 @@ import java.util.Locale;
  */
 final class Words {
     static final String PREF = "lang";
-    static final String[] ALL = { "auto", "en", "hi", "es", "ar" };
+    static final String[] ALL = { "auto", "en", "hi", "es", "ar", "fa" };
     private static String have = "";
     private static HashMap<String, String> map = new HashMap<>();
     private Words() { }
@@ -31,18 +31,18 @@ final class Words {
     static void choose(Context c, String l) {
         for (String a : ALL) if (a.equals(l)) c.getSharedPreferences(Launcher.PREFS, Context.MODE_PRIVATE).edit().putString(PREF, l).commit();
     }
-    /** "en", "hi", "es" or "ar" */
+    /** "en", "hi", "es", "ar" or "fa" */
     static String language(Context c) {
         String l = chosen(c);
         if ("auto".equals(l)) l = android.content.res.Resources.getSystem().getConfiguration().getLocales().get(0).getLanguage();
         for (int i = 1; i < ALL.length; i++) if (ALL[i].equals(l)) return l;
         return "en";
     }
-    /** For attachBaseContext. (Arabic with the digits 0 to 9: they stand between names like 720p and Adreno 725.) */
+    /** For attachBaseContext. (Arabic and Persian with the digits 0 to 9: they stand between names like 720p and Adreno 725.) */
     static Context wrap(Context c) {
         String l = language(c);
         Configuration k = new Configuration();
-        k.setLocale(Locale.forLanguageTag("ar".equals(l) ? "ar-u-nu-latn" : "hi".equals(l) ? "hi-u-nu-latn" : l));
+        k.setLocale(Locale.forLanguageTag("en".equals(l) || "es".equals(l) ? l : l + "-u-nu-latn"));
         return c.createConfigurationContext(k);
     }
     /** All words of the language, for the launcher page. */

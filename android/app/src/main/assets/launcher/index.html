@@ -45,8 +45,8 @@ html,body{width:100%;height:100%;background:#000;overflow:hidden;font-family:Fir
 .joined *{letter-spacing:0!important}
 .joined .tab b,.joined #panel h2,.joined #card h3,.joined #stub i,.joined #updbtn div{font-family:sans-serif;font-weight:800}.joined .tab b{font-size:26px}
 .joined #stub i{font-size:20px}
-[lang=ar] #panel,[lang=ar] #card,[lang=ar] #stub,[lang=ar] #msg,[lang=ar] .tab b,[lang=ar] .tab i,[lang=ar] #ft span{direction:rtl}
-[lang=ar] #news p{padding:4px 20px 4px 0}[lang=ar] #news p::before{left:auto;right:3px}
+.rtl #panel,.rtl #card,.rtl #stub,.rtl #msg,.rtl .tab b,.rtl .tab i,.rtl #ft span{direction:rtl}
+.rtl #news p{padding:4px 20px 4px 0}.rtl #news p::before{left:auto;right:3px}
 #lang{left:20px;top:8px;height:34px;padding:0 14px;display:flex;align-items:center;gap:8px;background:#031006c0;border:1px solid #7dff3a88;font:700 13px Fira;color:#c8ff9e}
 #lang svg{width:17px;height:17px;stroke:#c8ff9e;fill:none;stroke-width:1.6}
 #fx{inset:0;pointer-events:none}
@@ -81,7 +81,7 @@ html,body{width:100%;height:100%;background:#000;overflow:hidden;font-family:Fir
 </div>
 <script>
 /* the words of the chosen language (assets/lang), looked up by the English ones */
-var W={},LANGS=[["auto","Same as phone"],["en","English"],["hi","हिन्दी"],["es","Español"],["ar","العربية"]];
+var W={},LANGS=[["auto","Same as phone"],["en","English"],["hi","हिन्दी"],["es","Español"],["ar","العربية"],["fa","فارسی"]];
 try{W=JSON.parse(Android.words())}catch(e){}
 function t(s){return W[s]||(/^\d+ (→ \d+|MB|FPS)$/.test(s)?'\u2066'+s+'\u2069':s)}
 document.querySelectorAll('[data-t]').forEach(function(e){e.textContent=t(e.textContent)});
@@ -93,7 +93,7 @@ MENU.forEach(function(m,i){var d=document.createElement('div');d.className='tab'
  d.addEventListener('click',function(){if(panel)return;sel=i;render();act(i)});tabs.appendChild(d)});
 function $(i){return document.getElementById(i)}
 function render(){var c=tabs.children;for(var i=0;i<c.length;i++)c[i].classList.toggle('sel',i==sel);
- var L=S.speak||'en';document.documentElement.lang=L;document.body.className=L=='hi'||L=='ar'?'joined':'';
+ var L=S.speak||'en';document.documentElement.lang=L;document.body.className=L=='ar'||L=='fa'?'joined rtl':L=='hi'?'joined':'';
  $('lang').lastChild.textContent=LANGS.filter(function(x){return x[0]==L})[0][1];
  $('stat').textContent=t('DATA')+' '+t(S.found?'FOUND ✓':'NOT FOUND')+' · '+t(S.res)+' · '+t(S.fps);$('ver').textContent=S.ver||'';
  if(panel)drawPanel()}
