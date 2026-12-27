@@ -690,7 +690,7 @@ static void pace_frame_if_capped() {
         const char* st = getenv("W64_FPS_STEADY");
         steady = st && *st == '1' && cap == 60;
         const char* tw = getenv("W64_FG_TWICE");
-        if (steady && tw && *tw == '1') w64_log("[steady] 60 shown at 120, or 30 shown at 60, as the phone can keep it up");
+        if (steady && tw && *tw == '1') w64_log("[steady] 60 shown at 120, 60 as it is, or 30 shown at 60, as the phone can keep it up");
         else if (steady) w64_log("[steady] 60, 48 or 40 fps, as the phone can keep it up (display: %s Hz)", getenv("W64_DISPLAY_HZ") ? getenv("W64_DISPLAY_HZ") : "?");
         if (cap > 0) w64_log("[dxgi] frame pacer active: %d fps (%.2f ms)", cap, 1000.0 / cap);
     }
@@ -698,7 +698,9 @@ static void pace_frame_if_capped() {
     static uint64_t next_ns = 0;
     /* (Not into "cap": from 0.2.6 to 0.2.8 the 30 of the transformation film stayed there, and the game at 30 for good.) */
     const int rate = usf_rate(mono_ns(), cap, steady);
-    hitch_frame(mono_ns(), rate);
+    /* Measured after the wait, when the picture goes on. (Before the wait, up to 0.3.4, it was the time from one call to the next: at
+     * 30 fps a quick picture and then a slower one looked 50 ms apart, though both went on in time.) */
+    struct Measure { int rate; ~Measure() { hitch_frame(mono_ns(), rate); } } measure{ rate };
     const uint64_t period_ns = 1000000000ull / (uint64_t)rate;
     uint64_t now = mono_ns();
     if (next_ns == 0 || now > next_ns + period_ns) {

@@ -43,6 +43,7 @@ extern "C" void w64_log(const char* fmt, ...) __attribute__((format(printf, 1, 2
 extern "C" uint64_t hp_wsi_surface_gen(void);
 extern "C" ANativeWindow* hp_wsi_window_ref(int32_t* w, int32_t* h);      // acquired; the size on the screen
 extern "C" void* hp_vk_entry(void);
+extern "C" volatile int usf_fg_pause;                      // runtime/src/steady.c: the chip has no time for made pictures
 extern "C" int film_covers(void);                          // runtime/src/film.c
 static std::atomic<uint64_t> g_made{0};
 extern "C" uint64_t hp_fg_made(void) { return g_made.load(std::memory_order_relaxed); }
@@ -201,7 +202,7 @@ public:
         bool made = false;
         for (int k = 0; k < 2 && !dead(); k++) {
             const int c = int(n + k) & 1;                 // the one whose turn it is first
-            const uint32_t want = k == 0 && n > 0 && !film_covers() && now_ns() > m_rest.load(std::memory_order_relaxed) ? 1 : 0;   // (none between the pictures of a film)
+            const uint32_t want = k == 0 && n > 0 && !usf_fg_pause && !film_covers() && now_ns() > m_rest.load(std::memory_order_relaxed) ? 1 : 0;   // (none between the pictures of a film)
             BbLsfgPresent p{ { -1, -1, -1 }, -1, 0 };
             char err[300] = "";
             if (m_lib.present(m_ctx[c], fd >= 0 ? dup(fd) : -1, want, &p, err, sizeof err) != 0) { w64_log("[fg] %s", err); fail("present", 0); break; }

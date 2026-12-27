@@ -164,7 +164,9 @@ public class WdActivity extends SDLActivity {
             /* "Is it hidden?" is asked for each object and by default the render thread waits for the answers from the picture just
              * before: a chain through every thread and the chip, in which nothing is busy and 30 a second are not reached. With 2 it
              * takes the answers from one picture earlier, as Unreal does on phones. */
-            "r.NumBufferedOcclusionQueries=2",
+            /* (3 from 60 to 120: there the made pictures sit between the game's on the chip, the answers come later, and 0.3.4 waited
+             * up to a quarter of the time for them.) */
+            "r.NumBufferedOcclusionQueries=" + (made && fps == 60 ? 3 : 2),
             "r.NIS.Enable=" + (high ? 1 : 0), "r.NIS.Upscaling=" + (high ? 1 : 0), "r.Upscale.Quality=3",
             /* The glow around lights is a Fourier transform here, 2 to 3 ms of every picture: at half the size nobody sees it. */
             "r.Bloom.ScreenPercentage=" + (high ? 50 : 25), "r.TranslucencyLightingVolumeDim=" + (high ? 64 : 32),

@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.3.5
+- Frame generation from 60 to 120: when the graphics chip cannot keep up, only the made pictures pause and the game stays at 60. Before, the game went down to 30 at once. 30 shown at 60 is the last step.
+- Frame generation from 60 to 120: shorter waits for the chip's answers about hidden objects.
+- The log no longer calls pictures late that were on time at 30 FPS.
+
 ## v0.3.4
 - Frame generation from 60 to 120 for strong phones with a 120 Hz screen: tap Frame generation once more (Off, 30 → 60, 60 → 120). When the phone cannot hold 60, it is shown 30 at 60 until it can. Not tested on a phone yet.
 

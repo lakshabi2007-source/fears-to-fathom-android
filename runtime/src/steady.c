@@ -11,7 +11,9 @@
  * Up: the main thread's and the graphics chip's work would fit into the shorter time with some room, for 12 s; when a step up
  * turns out wrong, the next try waits twice as long.
  *
- * With frame generation from 60 to 120 (W64_FG_TWICE=1) the rates are 60 and 30: a phone that cannot hold 60 is shown 30 at 60. */
+ * With frame generation from 60 to 120 (W64_FG_TWICE=1) the steps are: 60 shown at 120; 60 as it is, no pictures made; 30 shown at
+ * 60. (0.3.4 had only the first and the last. On a Snapdragon 7+ Gen 2 the made pictures took a third of the graphics chip: 50 fps
+ * with 88 % busy, then half the speed, while 60 without them fits.) */
 #include "w64.h"
 #include "film.h"
 #include <stdio.h>
@@ -23,10 +25,11 @@ void gpu_kgsl_faster(void);
 extern volatile int usf_hot;                               /* android_perf.c */
 volatile int usf_gpu_busy = -1;                           /* percent, from DXVK every 10 s (gpu_boost.c) */
 
-static int rates[3] = { 60, 48, 40 }, lowest = 2;
+static int rates[3] = { 60, 48, 40 }, lowest = 2, twice_60 = 0;
+volatile int usf_fg_pause;                                /* 1: no pictures made between the game's (gfx/dxvk/hp_fg.cpp) */
 static struct {
     int lv, frames, bad, good, tried;
-    uint64_t start, hold_until, hold, up_at, cpu;
+    uint64_t start, hold_until, hold, up_at, down_at, cpu;
 } s;
 
 static uint64_t main_cpu_ns(void) {
@@ -36,6 +39,11 @@ static uint64_t main_cpu_ns(void) {
     unsigned long long v = 0;
     if (f) { if (fgets(b, sizeof b, f)) sscanf(b, "%llu", &v); fclose(f); }
     return v;
+}
+
+static const char *step_name(void) {
+    if (!twice_60) return "";
+    return s.lv == 0 ? ", shown at 120" : s.lv == 1 ? ", made pictures paused" : ", shown at 60";
 }
 
 /* One window of about 4 s is over. work: ms of the main thread for a picture (0: unknown); gpu: percent (-1: unknown). */
@@ -53,8 +61,10 @@ static void judge(uint64_t now, int target, int steady, double fps, double work,
         if (!steady || s.bad < 3 || s.lv == lowest) return;
         if (s.tried && now - s.up_at < 40000000000ull) { s.hold = s.hold ? s.hold * 2 : 24000000000ull; if (s.hold > 200000000000ull) s.hold = 200000000000ull; }
         s.hold_until = now + (s.hold ? s.hold : 12000000000ull);
-        s.lv++; s.bad = 0; s.tried = 0;
-        w64_log("[steady] %.0f fps, main thread %.1f ms, GPU %d%%: %d fps now", fps, work, gpu, rates[s.lv]);
+        s.lv++; s.bad = 0; s.tried = 0; s.down_at = now;
+        if (twice_60 && s.lv == 1 && gpu >= 0 && gpu < 60) s.lv = 2;       /* the chip is not the limit: a pause would not help */
+        usf_fg_pause = twice_60 && s.lv == 1;
+        w64_log("[steady] %.0f fps, main thread %.1f ms, GPU %d%%: %d fps now%s", fps, work, gpu, rates[s.lv], step_name());
         return;
     }
     s.bad = 0;
@@ -63,10 +73,14 @@ static void judge(uint64_t now, int target, int steady, double fps, double work,
     if (!s.lv || now < s.hold_until || work <= 0) { s.good = 0; return; }
     double want = 1000.0 / rates[s.lv - 1];
     int fits = work < want * 0.8 && (gpu < 0 || gpu / 100.0 * have < want * 0.85);
+    /* (The made pictures need about a third of the chip. At a lower clock it is busier with the same work: so a try after a minute too.) */
+    if (twice_60 && s.lv == 1) fits = work < want * 0.8 && (gpu < 60 || now - s.down_at > 60000000000ull);
     s.good = fits ? s.good + 1 : 0;
     if (s.good < 3) return;
     s.lv--; s.good = 0; s.tried = 1; s.up_at = now;
-    w64_log("[steady] main thread %.1f ms, GPU %d%%: %d fps now", work, gpu, rates[s.lv]);
+    if (twice_60 && s.lv == 1) s.down_at = now;
+    usf_fg_pause = twice_60 && s.lv == 1;
+    w64_log("[steady] main thread %.1f ms, GPU %d%%: %d fps now%s", work, gpu, rates[s.lv], step_name());
 }
 
 /* At each Present, before the wait: the rate to hold. */
@@ -74,7 +88,7 @@ int usf_rate(uint64_t now, int cap, int steady) {
     if (!s.start) {
         const char *hz = getenv("W64_DISPLAY_HZ");
         const char *twice = getenv("W64_FG_TWICE");
-        if (twice && *twice == '1') { rates[1] = 30; lowest = 1; }
+        if (twice && *twice == '1') { rates[1] = 60; rates[2] = 30; twice_60 = 1; }
         else if (hz && *hz && atoi(hz) < 110) { rates[1] = 40; lowest = 1; }
         s.start = now; s.cpu = main_cpu_ns();
     }
