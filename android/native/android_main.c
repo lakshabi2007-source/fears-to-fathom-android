@@ -447,6 +447,8 @@ void w64_crystals_start(void);
 void w64_crystals_state(int out[3]);
 void w64_omnitrix_start(void);
 void w64_omnitrix_state(int out[3]);
+void w64_powers_start(void);
+void w64_powers_state(int out[3]);
 JNIEXPORT jintArray JNICALL Java_com_galvan_volvisionmods_WdActivity_nativeUnlock(JNIEnv *env, jclass cls, jint what)
 {
     (void)cls;
@@ -454,7 +456,8 @@ JNIEXPORT jintArray JNICALL Java_com_galvan_volvisionmods_WdActivity_nativeUnloc
     if (what == 3) w64_crystals_start();                  /* 3: crystals, 4: only tell about them */
     else if (what == 1 || what == 2) w64_unlock_start(what > 1);
     else if (what == 5) w64_omnitrix_start();             /* 5: Omnitrixes, 6: only tell about them */
-    if (what > 4) w64_omnitrix_state(v); else if (what > 2) w64_crystals_state(v); else w64_unlock_state(v);
+    else if (what == 7) w64_powers_start();               /* 7: powers, 8: only tell about them */
+    if (what > 6) w64_powers_state(v); else if (what > 4) w64_omnitrix_state(v); else if (what > 2) w64_crystals_state(v); else w64_unlock_state(v);
     const jint j[3] = { v[0], v[1], v[2] };
     jintArray out = (*env)->NewIntArray(env, 3);
     if (out) (*env)->SetIntArrayRegion(env, out, 0, 3, j);

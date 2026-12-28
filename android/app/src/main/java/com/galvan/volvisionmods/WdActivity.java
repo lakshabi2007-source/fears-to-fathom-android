@@ -200,7 +200,9 @@ public class WdActivity extends SDLActivity {
             "r.Velocity.EnableVertexDeformation=0", "r.Velocity.EnableLandscapeGrass=0", "r.FXAA.Quality=1", "r.SeparateTranslucencyScreenPercentage=50",
             /* (Hidden-or-not boxes 16 to a draw: w64_jit.c, boxes_in_groups. r.HZBOcclusion=2, one test for everything, in 0.1.3: no
              * faster, and the graphics driver stopped after 3 minutes.) No echo of the sound: a filter that always runs. */
-            "au.DisableReverbSubmix=1",
+            "au.DisableReverbSubmix=1", "au.DisableEnvelopeFollowing=1", "au.DisableBinauralSpatialization=1", "au.DisableStereoSpread=1",
+            /* Small physics on bodies (cloth, dangling parts): work on every core for something this resolution hardly shows. */
+            "p.RigidBodyNode=0", "p.AnimDynamics=0", "p.ClothPhysics=0",
             "r.SceneColorFormat=3",                       /* 32 instead of 64 bits a pixel, what Unreal's own low setting has */
         };
         /* Mali: every pixel of a step goes out to the phone's memory and back, and the geometry stage (light volumes) is slow. */
@@ -224,7 +226,7 @@ public class WdActivity extends SDLActivity {
             if (list != null) for (String v : list) set.put(v.substring(0, v.indexOf('=')), v);
         }
         for (String v : set.values()) b.append(v).append("\r\n");
-        b.append("\r\n[/Script/WindowsTargetPlatform.WindowsTargetSettings]\r\nDefaultGraphicsRHI=DefaultGraphicsRHI_DX11\r\n");
+        b.append("\r\n[/Script/WindowsTargetPlatform.WindowsTargetSettings]\r\nDefaultGraphicsRHI=DefaultGraphicsRHI_DX11\r\n" + (low ? "AudioMaxChannels=20\r\n" : ""));
         try (FileOutputStream o = new FileOutputStream(new File(dir, "Engine.ini"))) {
             o.write(b.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
         } catch (java.io.IOException e) { Log.w("WDRecomp", "Engine.ini: " + e); }
@@ -316,6 +318,21 @@ public class WdActivity extends SDLActivity {
         if (s[0] == 1) { bootHandler.postDelayed(this::crystalsLook, 500); return; }
         if (s[0] == 0) { say(Words.t("Please wait…")); return; }
         say(s[0] == 2 ? Words.t("Crystals: %s", String.format(java.util.Locale.US, "%,d", s[1])) : s[0] == 3 ? Words.t("Go into the city first, then tap it again") : Words.t("That did not work. Please share the log"));
+    }
+    /** the button UNLOCK POWERS: the features of the Omnitrixes (ultimate forms too) and what each alien can do */
+    void powers() {
+        if (nativeUnlock(8)[0] == 1) return;
+        nativeUnlock(7);
+        say(Words.t("Unlocking the powers…"));
+        bootHandler.postDelayed(this::powersLook, 500);
+    }
+    private void powersLook() {
+        if (isFinishing() || isDestroyed()) return;
+        int[] s = nativeUnlock(8);
+        if (s[0] == 1) { bootHandler.postDelayed(this::powersLook, 500); return; }
+        if (s[0] == 0) { say(Words.t("Please wait…")); return; }
+        String n = "  (" + s[1] + " / " + s[2] + ")";
+        say(s[0] == 3 ? Words.t("Go into the city first, then tap it again") : s[0] == 2 ? Words.t("All powers are unlocked. For ultimate forms, equip the Ultimatrix") + n : Words.t("That did not work. Please share the log") + n);
     }
     /** how many of the Omnitrixes that are finished in the game are open now */
     private void omnitrixLook() {

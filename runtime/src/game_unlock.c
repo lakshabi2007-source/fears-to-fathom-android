@@ -380,6 +380,73 @@ static int omnitrixes(uint64_t cls)
     atomic_store(&g_ohave, count_open(a, n));
     return n && count_open(a, n) == n ? 2 : 4;
 }
+/* The powers: the features of the Omnitrixes ("Features": ultimate forms, master control, ...) and what each alien can do ("Abilities").
+ * The same kind of list again. The features go the game's way first, because the Omnitrix that is worn listens to it. */
+static _Atomic int g_pstate, g_phave, g_pall;
+static void features_by_game(uint64_t cls, const alien_t *a, int n)
+{
+    static const char *const way[] = { "Unlock Feature", "Set Feature Unlocked" };
+    char b[128];
+    for (int w = 0; w < 2; w++) {
+        const uint64_t fn = function(cls, way[w]), key = fn ? parm(fn, NULL, "SoftObjectProperty", 0) : 0;
+        if (fn) tell_function(fn);
+        if (!key || g32(key + 0x34) != 40) continue;
+        for (int i = 0; i < n; i++) {
+            if (has_tag(a[i].tags, "State.Unlocked", NULL)) continue;
+            uint8_t *p = room_for(fn);
+            if (g64(g_list) != g_list_is || !p || !get(a[i].at, p + g32(key + 0x44), 40)) return;
+            uint64_t q = g64(fn + 0x50);
+            for (int k = 0; q && k < 24; k++, q = g64(q + 0x18)) {                 /* yes to "unlocked", no to a message about it */
+                const uint32_t f = g32(q + 0x38);
+                if ((f & P_PARM) && !(f & P_RET) && !strcmp(NM(g64(q + 8), b), "BoolProperty") && !strcasestr(NM(q + 0x20, b), "notif") && !strcasestr(b, "show")) p[g32(q + 0x44)] = 1;
+            }
+            if (!run(g_game, fn, p)) return;
+            usleep(60000);
+        }
+        usleep(300000);
+        if (count_open(a, n) == n) return;
+    }
+}
+static int powers(uint64_t cls)
+{
+    static const char *const map[] = { "Features", "Abilities" };
+    static alien_t a[512];
+    char b[128];
+    static char line[2600];
+    int all = 0, open = 0;
+    for (int w = 0; w < 2; w++) {
+        int n = entries(g_game, cls, map[w], a, 512), k = 0;
+        line[0] = 0;
+        for (int i = 0; i < n && w == 0; i++) k += snprintf(line + k, sizeof line - (size_t)k, " %s%s", NM(a[i].at + 16, b), has_tag(a[i].tags, "State.Unlocked", NULL) ? " (open)" : "");
+        w64_log("[powers] %s: %d, %d more without a tag:%s", map[w], n, g_unfinished, line);
+        if (!n) continue;
+        tell_tags(map[w], a, n);
+        if (w == 0 && count_open(a, n) < n) { features_by_game(cls, a, n); n = entries(g_game, cls, map[w], a, 512); }
+        if (count_open(a, n) < n) { all_by_tag(a, n); usleep(200000); n = entries(g_game, cls, map[w], a, 512); }
+        tell_tags(map[w], a, n);
+        all += n; open += count_open(a, n);
+        atomic_store(&g_pall, all); atomic_store(&g_phave, open);
+    }
+    return !all ? 3 : open == all ? 2 : 4;
+}
+/* which features each Omnitrix has: the ultimate forms need one that knows them */
+static void who_has_what(void)
+{
+    char b[128], line[900];
+    const uint32_t num = g32(UNLOCK_OBJECTS + 0x14);
+    for (uint32_t i = 0; i < num && i < 4000000; i++) {
+        const uint64_t o = object(i);
+        if (!o || strncmp(NM(o + 0x18, b), "DA_", 3)) continue;
+        if (!strstr(b, "Prototype") && !strstr(b, "Recalibrated") && !strstr(b, "Ultimatrix") && !strstr(b, "Official")) continue;
+        const uint64_t f = variable(g64(o + 0x10), "Features");
+        if (!f || strcmp(NM(g64(f + 8), line), "ArrayProperty")) continue;
+        const uint64_t at = o + g32(f + 0x44), d = g64(at);
+        const int n = (int)g32(at + 8);
+        int k = snprintf(line, sizeof line, "%s:", b);
+        for (int j = 0; j < n && j < 16; j++) k += snprintf(line + k, sizeof line - (size_t)k, " %s", NM(d + 40 * (uint64_t)j + 16, b));
+        w64_log("[powers] %s", line);
+    }
+}
 int w64_save_seen;                                        /* game_look.c: there is a saved game, or was one written */
 static void save(uint64_t cls)
 {
@@ -489,17 +556,19 @@ end:
     atomic_store(&g_cstate, result);
     return NULL;
 }
+static _Atomic int g_state, g_cstate, g_ostate, g_pstate;
+static int busy(int x) { (void)x; return atomic_load(&g_state) == 1 || atomic_load(&g_cstate) == 1 || atomic_load(&g_ostate) == 1 || atomic_load(&g_pstate) == 1; }
 void w64_crystals_start(void)
 {
     pthread_t t;
-    if (atomic_load(&g_state) == 1 || atomic_load(&g_ostate) == 1 || atomic_exchange(&g_cstate, 1) == 1) return;       /* (one at a time: they share g_job) */
+    if (busy(0) || atomic_exchange(&g_cstate, 1) == 1) return;       /* (one at a time: they share g_job) */
     if (pthread_create(&t, NULL, crystals_main, NULL)) atomic_store(&g_cstate, 4); else pthread_detach(t);
 }
 void w64_crystals_state(int out[3]) { out[0] = atomic_load(&g_cstate); out[1] = atomic_load(&g_cnow); out[2] = 0; }
 
 static void *omnitrix_main(void *u)
 {
-    (void)u;
+    const int what = u != NULL;                           /* the powers, not the Omnitrixes */
     prctl(PR_SET_NAME, "IO-omnitrix", 0, 0, 0);
     static const uint8_t is[] = { 0x40, 0x55, 0x56, 0x57, 0x41, 0x54, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57, 0x48, 0x81, 0xEC, 0x00 };
     int result = 4;
@@ -509,24 +578,33 @@ static void *omnitrix_main(void *u)
         const uint64_t cls = g_game ? g64(g_game + 0x10) : 0;
         if (!cls) result = 3;
         else if (g64(g64(g_game) + RUN_SLOT) != RUN_FUNCTION) w64_log("[omnitrix] the game's table of functions is another one");
+        else if (what) { result = powers(cls); who_has_what(); if (atomic_load(&g_phave)) save(cls); }
         else { const int before = atomic_load(&g_ohave); result = omnitrixes(cls); if (atomic_load(&g_ohave) > before) save(cls); }
     }
-    atomic_store(&g_ostate, result);
+    atomic_store(what ? &g_pstate : &g_ostate, result);
     return NULL;
 }
 void w64_omnitrix_start(void)
 {
     pthread_t t;
-    if (atomic_load(&g_state) == 1 || atomic_load(&g_cstate) == 1 || atomic_exchange(&g_ostate, 1) == 1) return;
+    if (busy(0) || atomic_exchange(&g_ostate, 1) == 1) return;
     atomic_store(&g_ohave, 0); atomic_store(&g_oall, 0);
     if (pthread_create(&t, NULL, omnitrix_main, NULL)) atomic_store(&g_ostate, 4); else pthread_detach(t);
 }
+void w64_powers_start(void)
+{
+    pthread_t t;
+    if (busy(0) || atomic_exchange(&g_pstate, 1) == 1) return;
+    atomic_store(&g_phave, 0); atomic_store(&g_pall, 0);
+    if (pthread_create(&t, NULL, omnitrix_main, (void *)1)) atomic_store(&g_pstate, 4); else pthread_detach(t);
+}
+void w64_powers_state(int out[3]) { out[0] = atomic_load(&g_pstate); out[1] = atomic_load(&g_phave); out[2] = atomic_load(&g_pall); }
 void w64_omnitrix_state(int out[3]) { out[0] = atomic_load(&g_ostate); out[1] = atomic_load(&g_ohave); out[2] = atomic_load(&g_oall); }
 
 void w64_unlock_start(int others)
 {
     pthread_t t;
-    if (atomic_load(&g_cstate) == 1 || atomic_load(&g_ostate) == 1 || atomic_exchange(&g_state, 1) == 1) return;
+    if (busy(0) || atomic_exchange(&g_state, 1) == 1) return;
     atomic_store(&g_have, 0); atomic_store(&g_all, 0);
     if (pthread_create(&t, NULL, unlock_main, others ? (void *)1 : NULL)) atomic_store(&g_state, 4); else pthread_detach(t);
 }
@@ -552,7 +630,7 @@ static void smaller(uint64_t o)
     const uint64_t fn = function(g64(g_draw + 0x10), "ResizeRenderTarget2D");
     uint8_t *p = fn ? room_for(fn) : NULL;
     const uint32_t nw = w / 2, nh = h / 2;
-    if (!p || !set_parm(fn, p, "TextureRenderTarget2D", &o, 8) || !set_parm(fn, p, "Width", &nw, 4) || !set_parm(fn, p, "Height", &nh, 4)) { w64_log("[menu] no way to change a picture's size"); return; }
+    if (!p || !set_parm(fn, p, "TextureRenderTarget", &o, 8) || !set_parm(fn, p, "Width", &nw, 4) || !set_parm(fn, p, "Height", &nh, 4)) { w64_log("[menu] no way to change a picture's size"); if (fn) tell_function(fn); return; }
     const int ok = run(g_draw, fn, p);
     w64_log("[menu] the preview %s: %u x %u -> %u x %u%s", NM(o + 0x18, b), w, h, g32(o + g_rt_w), g32(o + g_rt_h), ok ? "" : " (no answer)");
 }
@@ -607,6 +685,33 @@ static int find_pictures(void)
     for (int i = 0; i < n; i++) if (!(g32(found[i] + 8) & 0x10)) smaller(found[i]);
     return n;
 }
+/* Low: the streets may have 15 cars that drive themselves, each with its own physics and script on the main thread, the one that is
+ * full. The game has a setting for it; as long as it is what the game came with, it is set to 5, the way the game's options do it. */
+static int fewer_cars(void)
+{
+    char b[128];
+    uint64_t game = 0, data = 0;
+    const uint32_t num = g32(UNLOCK_OBJECTS + 0x14);
+    if (num < 1000 || num > 8000000) return 0;
+    for (uint32_t i = 0; i < num && !(game && data); i++) {
+        const uint64_t o = object(i), k = o ? g64(o + 0x10) : 0;
+        if (!k || (g32(o + 8) & 0x10)) continue;
+        NM(k + 0x18, b);
+        if (!strcmp(b, "Galvan_GameInstance_C")) game = o;
+        else if (!strcmp(b, "Galvan_GameData_C")) data = o;
+    }
+    const uint64_t v = data ? variable(g64(data + 0x10), "MaxAICars") : 0;
+    if (!game || !v) return 0;
+    const uint64_t at = data + g32(v + 0x44);
+    if (g32(at) != 15) return 0;
+    const uint64_t fn = function(g64(game + 0x10), "Change Max AI Cars"), q = fn ? parm(fn, NULL, "IntProperty", 0) : 0;
+    uint8_t *p = q ? room_for(fn) : NULL;
+    const uint32_t few = 5;
+    if (p) { memcpy(p + g32(q + 0x44), &few, 4); run(game, fn, p); }
+    if (g32(at) != few && alive(data)) *(uint32_t *)(uintptr_t)at = few;
+    w64_log("[cars] at most 15 -> %u%s", g32(at), p ? "" : " (written)");
+    return 1;
+}
 static void *menu_main(void *u)
 {
     (void)u;
@@ -614,7 +719,11 @@ static void *menu_main(void *u)
     static const uint8_t is[] = { 0x40, 0x55, 0x56, 0x57, 0x41, 0x54, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57, 0x48, 0x81, 0xEC, 0x00 };
     if (!w64_user32_cursor_shown || memcmp((void *)(uintptr_t)RUN_FUNCTION, is, sizeof is)) return NULL;
     sleep(20);
-    for (int open = 0;; usleep(200000)) {
+    const char *pre = getenv("W64_GFX_PRESET");
+    const int low = pre && !strcmp(pre, "low");
+    int set = 0;
+    for (int open = 0, turn = 0;; usleep(200000)) {
+        if (low && set < 3 && turn++ % 75 == 0 && turn < 3000) set += fewer_cars();
         if (!w64_user32_cursor_shown()) { open = 0; continue; }
         open++;
         if (open == 1 || open == 3 || open == 6 || open == 12 || open % 25 == 0) find_pictures();
@@ -627,4 +736,13 @@ void w64_menu_start(void)
     pthread_t t;
     if (e && *e == '0') return;
     if (!pthread_create(&t, NULL, menu_main, NULL)) pthread_detach(t);
+}
+
+/* prof.c: "BP_Something_C.ReceiveTick" for a function and the object it runs in */
+const char *w64_script_name(uint64_t fn, uint64_t obj, char *b, size_t n);
+const char *w64_script_name(uint64_t fn, uint64_t obj, char *b, size_t n)
+{
+    char x[128], y[128];
+    snprintf(b, n, "%.60s.%.50s", NM(g64(obj + 0x10) + 0x18, x), NM(fn + 0x18, y));
+    return b;
 }

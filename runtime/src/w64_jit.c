@@ -412,6 +412,9 @@ const char *w64_jit_last_hostfn(void)
     return n ? n : "?";
 }
 
+/* its stack pointer in the game, as of the last call (prof.c, from its signal handler) */
+uint64_t w64_jit_guest_sp(void) { SeCpu *sc = t_active_secpu; return sc ? sc->r[4] : 0; }
+
 void w64_jit_sync_fault(CPU *c)
 {
     if (c && t_active_secpu) sync_se_to_w64(c, t_active_secpu);

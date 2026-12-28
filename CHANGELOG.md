@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.3.20
+
+- New button UNLOCK POWERS: the features of the Omnitrixes (ultimate forms, master control and the others) and the powers of the aliens.
+- The menu's preview picture really is smaller now (0.3.18 used a wrong name and the game refused).
+- Low: at most 5 cars that drive themselves instead of 15, no small physics on bodies, fewer sounds at once.
+- The log names the game's scripts that the main thread spends its time in.
+
 ## v0.3.19
 
 - New cheat codes; the old ones no longer work. The Omnitrixes have a code of their own.

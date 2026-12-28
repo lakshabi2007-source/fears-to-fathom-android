@@ -4,6 +4,7 @@
  */
 #define _GNU_SOURCE
 #include "w64.h"
+#include <sys/uio.h>
 #include <dirent.h>
 #include <signal.h>
 #include <dlfcn.h>
@@ -41,6 +42,41 @@ static volatile int g_ns;
 int32_t usf_main_tid(void);
 const char *w64_jit_last_hostfn(void);
 void w64_prof_start(void);
+/*
+ * Which of the game's own scripts the main thread is in, and through which places of the engine it got there: at each look the
+ * game's stack is searched for Unreal's script frames (they begin with a known address; +0x10 the function, +0x18 the object) and
+ * for return addresses. The names are looked up later. This is what tells a slow script from a slow engine.
+ */
+#define FRAME_IS 0x147333138ull
+#define SITES 48
+uint64_t w64_jit_guest_sp(void);
+extern const char *w64_script_name(uint64_t fn, uint64_t obj, char *b, size_t n) __attribute__((weak));
+static uint64_t g_script[MAXS][4];                        /* first script: function, object; the one that runs: function, object */
+static uint32_t g_site[MAXS][SITES];                      /* return addresses, less 0x140000000 */
+static volatile int g_look_main = 1;
+static void look_at_stack(int i)
+{
+    static uint64_t st[6144];
+    g_script[i][0] = 0; g_site[i][0] = 0;
+    const uint64_t sp = w64_jit_guest_sp() & ~7ull;
+    if (!g_look_main || sp < 0x10000) return;
+    size_t got = 0;                                       /* page by page: the stack may end */
+    while (got < sizeof st) {
+        size_t n = 4096 - ((sp + got) & 4095);
+        if (n > sizeof st - got) n = sizeof st - got;
+        struct iovec l = { (char *)st + got, n }, r = { (void *)(uintptr_t)(sp + got), n };
+        if (syscall(SYS_process_vm_readv, getpid(), &l, 1UL, &r, 1UL, 0UL) != (long)n) break;
+        got += n;
+    }
+    int k = 0;
+    for (size_t j = 0; j + 4 < got / 8; j++) {
+        if (st[j] == FRAME_IS) {
+            if (!g_script[i][0]) { g_script[i][2] = st[j + 2]; g_script[i][3] = st[j + 3]; }
+            g_script[i][0] = st[j + 2]; g_script[i][1] = st[j + 3];
+        } else if (k < SITES && st[j] > 0x140001000ull && st[j] < 0x147255000ull) g_site[i][k++] = (uint32_t)(st[j] - 0x140000000ull);
+    }
+    if (k < SITES) g_site[i][k] = 0;
+}
 
 static void on_sample(int sig, siginfo_t *si, void *ucv)
 {
@@ -53,6 +89,7 @@ static void on_sample(int sig, siginfo_t *si, void *ucv)
     g_pc[i] = (uint64_t)((ucontext_t *)ucv)->uc_mcontext.gregs[REG_RIP];
 #endif
     g_in[i] = w64_jit_last_hostfn();
+    look_at_stack(i);
     g_ns = i + 1;
 }
 
@@ -137,6 +174,55 @@ static void report_samples(void)
     for (int j = 0; j < k && j < 40 && len < 1100; j++) len += snprintf(line + len, sizeof line - (size_t)len, " %llx %.1f", (unsigned long long)s[j].va, 100.0 * s[j].n / n);
     w64_log("%s", line);
 }
+/* before report_samples: it empties the list */
+static void report_scripts(void)
+{
+    static struct { uint64_t f; char s[120]; int n; } t[400];
+    static struct { uint32_t a; int n; } q[6000];
+    const int n = g_ns;
+    char line[3000], b[120];
+    if (n < 100 || !w64_script_name) return;
+    for (int in = 0; in < 2; in++) {
+        int k = 0, any = 0;
+        for (int i = 0; i < n; i++) {
+            if (!g_script[i][0]) continue;
+            any++;
+            w64_script_name(g_script[i][in * 2], g_script[i][in * 2 + 1], b, sizeof b);
+            int j = 0;
+            while (j < k && strcmp(t[j].s, b)) j++;
+            if (j == k) { if (k == 400) continue; snprintf(t[k].s, sizeof t[k].s, "%s", b); t[k++].n = 0; }
+            t[j].n++;
+        }
+        int len = snprintf(line, sizeof line, "[scripts] %s, in %.1f of 100 looks:", in ? "the one that runs" : "begun by", 100.0 * any / n);
+        for (int r = 0; r < 28; r++) {
+            int m = 0;
+            for (int j = 1; j < k; j++) if (t[j].n > t[m].n) m = j;
+            if (!k || t[m].n < 3 || len > (int)sizeof line - 160) break;
+            len += snprintf(line + len, sizeof line - (size_t)len, " %s %.1f;", t[m].s, 100.0 * t[m].n / n);
+            t[m].n = 0;
+        }
+        w64_log("%s", line);
+    }
+    int k = 0;
+    for (int i = 0; i < n; i++) for (int s = 0; s < SITES && g_site[i][s]; s++) {
+        const uint32_t a = g_site[i][s];
+        int j = 0, twice = 0;
+        for (int e = 0; e < s; e++) twice |= g_site[i][e] == a;
+        if (twice) continue;
+        while (j < k && q[j].a != a) j++;
+        if (j == k) { if (k == 6000) continue; q[k].a = a; q[k++].n = 0; }
+        q[j].n++;
+    }
+    int len = snprintf(line, sizeof line, "[scripts] places on the way:");
+    for (int r = 0; r < 110; r++) {
+        int m = 0;
+        for (int j = 1; j < k; j++) if (q[j].n > q[m].n) m = j;
+        if (!k || q[m].n * 100 < n * 2) break;
+        len += snprintf(line + len, sizeof line - (size_t)len, " %x %.0f", q[m].a, 100.0 * q[m].n / n);
+        q[m].n = 0;
+    }
+    w64_log("%s", line);
+}
 static int g_look_tid;
 static void nap10(int look)
 {
@@ -168,6 +254,7 @@ static void *prof_main(void *u)
     for (;;) {
         nap10(look);
         if (look && ++round % 3 == 0) {
+            if (g_look_main) report_scripts();
             report_samples();
             /* next: the main thread again, or (every third time) one of the engine's workers */
             g_look_tid = 0; snprintf(g_look_name, sizeof g_look_name, "main thread");
@@ -177,6 +264,7 @@ static void *prof_main(void *u)
                 if (g_look_tid) snprintf(g_look_name, sizeof g_look_name, "%s", who[round / 9 % 3]);
             }
         }
+        g_look_main = !g_look_tid;
         static struct { int tid, cpu; unsigned long t, d; char name[24]; } now[MAXT];
         int n = 0;
         DIR *dir = opendir("/proc/self/task");
