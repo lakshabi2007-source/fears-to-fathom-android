@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.3.19
+
+- New cheat codes; the old ones no longer work. The Omnitrixes have a code of their own.
+
 ## v0.3.18
 
 - The game's menus: a finger is a real mouse now. It presses as long as it is down, so buttons that must be held (UNLOCK in the store) and sliders work.

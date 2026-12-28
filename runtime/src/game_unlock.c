@@ -351,8 +351,9 @@ static void the_rest(void)
     }
 }
 /* The Omnitrixes: the same kind of list, "Unlock Omnitrix" is the game's function. In the game's menu they are bought with crystals
- * by holding UNLOCK; the code for the aliens opens them as well. Those without a tag are not finished in the game. */
-static void omnitrixes(uint64_t cls)
+ * by holding UNLOCK; a code of their own opens them all. Those without a tag are not finished in the game. */
+static _Atomic int g_ostate, g_ohave, g_oall;
+static int omnitrixes(uint64_t cls)
 {
     static alien_t a[64];
     char b[128], line[900];
@@ -360,9 +361,10 @@ static void omnitrixes(uint64_t cls)
     line[0] = 0;
     for (int i = 0; i < n && k < (int)sizeof line - 130; i++) k += snprintf(line + k, sizeof line - (size_t)k, " %s%s", NM(a[i].at + 16, b), has_tag(a[i].tags, "State.Unlocked", NULL) ? " (open)" : "");
     w64_log("[omnitrix] %d, %d more without a tag:%s", n, g_unfinished, line);
-    if (!n) return;
+    if (!n) return 3;
     tell_tags("omnitrixes before", a, n);
-    if (count_open(a, n) == n) return;
+    atomic_store(&g_oall, n); atomic_store(&g_ohave, count_open(a, n));
+    if (count_open(a, n) == n) return 2;
     const uint64_t fn = function(cls, "Unlock Omnitrix"), key = fn ? parm(fn, NULL, "SoftObjectProperty", 0) : 0;
     if (fn) tell_function(fn);
     for (int i = 0; key && g32(key + 0x34) == 40 && i < n; i++) {
@@ -375,6 +377,8 @@ static void omnitrixes(uint64_t cls)
     n = entries(g_game, cls, "Omnitrixes", a, 64);
     if (n && count_open(a, n) < n) { all_by_tag(a, n); usleep(200000); n = entries(g_game, cls, "Omnitrixes", a, 64); }
     tell_tags("omnitrixes after", a, n);
+    atomic_store(&g_ohave, count_open(a, n));
+    return n && count_open(a, n) == n ? 2 : 4;
 }
 int w64_save_seen;                                        /* game_look.c: there is a saved game, or was one written */
 static void save(uint64_t cls)
@@ -424,7 +428,6 @@ static void *unlock_main(void *u)
         tell_tags("with the others", a, n);
         atomic_store(&g_all, n); atomic_store(&g_have, now);
     }
-    omnitrixes(cls);
     if (now > before) save(cls);
     result = n && now == n ? 2 : 4;
 end:
@@ -489,15 +492,41 @@ end:
 void w64_crystals_start(void)
 {
     pthread_t t;
-    if (atomic_load(&g_state) == 1 || atomic_exchange(&g_cstate, 1) == 1) return;       /* (one at a time: they share g_job) */
+    if (atomic_load(&g_state) == 1 || atomic_load(&g_ostate) == 1 || atomic_exchange(&g_cstate, 1) == 1) return;       /* (one at a time: they share g_job) */
     if (pthread_create(&t, NULL, crystals_main, NULL)) atomic_store(&g_cstate, 4); else pthread_detach(t);
 }
 void w64_crystals_state(int out[3]) { out[0] = atomic_load(&g_cstate); out[1] = atomic_load(&g_cnow); out[2] = 0; }
 
+static void *omnitrix_main(void *u)
+{
+    (void)u;
+    prctl(PR_SET_NAME, "IO-omnitrix", 0, 0, 0);
+    static const uint8_t is[] = { 0x40, 0x55, 0x56, 0x57, 0x41, 0x54, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57, 0x48, 0x81, 0xEC, 0x00 };
+    int result = 4;
+    if (g_nmods <= 0 || g_mods[0].base != 0x140000000ull || g_mods[0].size < 0x9f00000 || memcmp((void *)(uintptr_t)RUN_FUNCTION, is, sizeof is)) w64_log("[omnitrix] another version of the game");
+    else {
+        look();
+        const uint64_t cls = g_game ? g64(g_game + 0x10) : 0;
+        if (!cls) result = 3;
+        else if (g64(g64(g_game) + RUN_SLOT) != RUN_FUNCTION) w64_log("[omnitrix] the game's table of functions is another one");
+        else { const int before = atomic_load(&g_ohave); result = omnitrixes(cls); if (atomic_load(&g_ohave) > before) save(cls); }
+    }
+    atomic_store(&g_ostate, result);
+    return NULL;
+}
+void w64_omnitrix_start(void)
+{
+    pthread_t t;
+    if (atomic_load(&g_state) == 1 || atomic_load(&g_cstate) == 1 || atomic_exchange(&g_ostate, 1) == 1) return;
+    atomic_store(&g_ohave, 0); atomic_store(&g_oall, 0);
+    if (pthread_create(&t, NULL, omnitrix_main, NULL)) atomic_store(&g_ostate, 4); else pthread_detach(t);
+}
+void w64_omnitrix_state(int out[3]) { out[0] = atomic_load(&g_ostate); out[1] = atomic_load(&g_ohave); out[2] = atomic_load(&g_oall); }
+
 void w64_unlock_start(int others)
 {
     pthread_t t;
-    if (atomic_load(&g_cstate) == 1 || atomic_exchange(&g_state, 1) == 1) return;
+    if (atomic_load(&g_cstate) == 1 || atomic_load(&g_ostate) == 1 || atomic_exchange(&g_state, 1) == 1) return;
     atomic_store(&g_have, 0); atomic_store(&g_all, 0);
     if (pthread_create(&t, NULL, unlock_main, others ? (void *)1 : NULL)) atomic_store(&g_state, 4); else pthread_detach(t);
 }

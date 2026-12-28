@@ -300,6 +300,7 @@ public class WdActivity extends SDLActivity {
         switch (Codes.of(typed)) {
             case Codes.CRYSTALS: crystals(); break;
             case Codes.ALIENS: unlockAll(); break;
+            case Codes.OMNITRIX: if (nativeUnlock(6)[0] != 1) { nativeUnlock(5); bootHandler.postDelayed(this::omnitrixLook, 500); } break;
             default: say(Words.t("Wrong code"));
         }
     }
@@ -315,6 +316,14 @@ public class WdActivity extends SDLActivity {
         if (s[0] == 1) { bootHandler.postDelayed(this::crystalsLook, 500); return; }
         if (s[0] == 0) { say(Words.t("Please wait…")); return; }
         say(s[0] == 2 ? Words.t("Crystals: %s", String.format(java.util.Locale.US, "%,d", s[1])) : s[0] == 3 ? Words.t("Go into the city first, then tap it again") : Words.t("That did not work. Please share the log"));
+    }
+    /** how many of the Omnitrixes that are finished in the game are open now */
+    private void omnitrixLook() {
+        if (isFinishing() || isDestroyed()) return;
+        int[] s = nativeUnlock(6);
+        if (s[0] == 1) { bootHandler.postDelayed(this::omnitrixLook, 500); return; }
+        if (s[0] == 0) { say(Words.t("Please wait…")); return; }
+        say(s[0] == 3 ? Words.t("Go into the city first, then tap it again") : "Omnitrix: " + s[1] + " / " + s[2] + (s[0] == 2 ? "" : "\n" + Words.t("That did not work. Please share the log")));
     }
     private boolean others;
     private void unlock(int what) {

@@ -8,8 +8,9 @@ import javax.crypto.spec.PBEKeySpec;
  * Capitals, spaces and how often a letter is repeated do not matter.
  */
 final class Codes {
-    static final int NONE = 0, CRYSTALS = 1, ALIENS = 2;
-    private static final String[] ARE = { null, "a3ecd0774dce376068b149fa7b7d7014", "a70bfaa4aec372fbcdd4dae5c08a8307" };
+    static final int NONE = 0, CRYSTALS = 1, ALIENS = 2, OMNITRIX = 3;
+    private static final String[] ARE = { null, "084bfba05b319edae945b74d022976c6", "567acd9ca7c8920874c7b405f21bf81b",
+        "5b7ddfac993de5f805ff95dae28793fc" };
     private Codes() {}
 
     static int of(String typed) {
