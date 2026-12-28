@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.3.15
+
+- GAME MENU: a touch button for the game's own menu (map, Omnitrix, characters, missions, collectables), which the PC has on the G key.
+- "Unlock all aliens" moved next to it: it was under the FPS counter.
+
 ## v0.3.14
 
 - The game's text was invisible in Hindi and in the other languages whose letters the game has no font for (Arabic, Persian, Russian, Tamil,
