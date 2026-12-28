@@ -26,8 +26,8 @@ import java.util.zip.CRC32;
  * what is in there instead of the words in them. GALVAN brings no such file (English only), so ours is put there before each start:
  * made from assets/gametext/&lt;language&gt;.json, a list of [namespace, key, English, translation]. English, or no list: it is removed.
  *
- * Letters: the game has a font for Arabic and Persian. What no font of it has is drawn with LastResort.ttf (empty boxes); for Hindi the
- * phone's own font takes that file's place, in the folder whose files go before the game's (runtime/src/k32_file.c, game_overlay).
+ * Letters: the game has a font for Arabic and Persian. What no font of it has is drawn with LastResort.ttf (empty boxes); for Hindi, Tamil, Punjabi,
+ * Russian and the letters with marks the phone's own font takes that file's place, in the folder whose files go before the game's (runtime/src/k32_file.c, game_overlay).
  */
 final class GameText {
     private GameText() { }
@@ -49,7 +49,7 @@ final class GameText {
             }
             write(new File(dir, "Game.locmeta"), locmeta());
             write(new File(dir, "en/Game.locres"), locres(rows));
-            if ("hi".equals(language)) hindiFont(font); else font.delete();
+            font(font, language);
         } catch (Exception e) { Log.w("WDRecomp", "game text: " + e); }
     }
 
@@ -65,9 +65,23 @@ final class GameText {
         }
         return rows;
     }
-    private static void hindiFont(File to) throws IOException {
-        for (String n : new String[] { "NotoSansDevanagariUI-VF.ttf", "NotoSansDevanagari-VF.ttf", "NotoSansDevanagariUI-Regular.otf", "NotoSansDevanagari-Regular.otf",
-                "NotoSansDevanagariUI-Regular.ttf", "NotoSansDevanagari-Regular.ttf" }) {
+    /** The font of the phone for the letters that the game has none for; null: the game's own do (or none is needed). */
+    private static String[] fonts(String language) {
+        String n;
+        switch (language) {
+            case "hi": n = "Devanagari"; break;
+            case "ta": n = "Tamil"; break;
+            case "pa": n = "Gurmukhi"; break;
+            case "ru": case "tr": case "pt": case "es": case "es-419": case "fil": case "id":
+                return new String[] { "Roboto-Regular.ttf", "RobotoStatic-Regular.ttf", "NotoSans-Regular.ttf", "DroidSans.ttf" };
+            default: return null;
+        }
+        return new String[] { "NotoSans" + n + "UI-VF.ttf", "NotoSans" + n + "-VF.ttf", "NotoSans" + n + "UI-Regular.otf", "NotoSans" + n + "-Regular.otf",
+                "NotoSans" + n + "UI-Regular.ttf", "NotoSans" + n + "-Regular.ttf" };
+    }
+    private static void font(File to, String language) throws IOException {
+        String[] names = fonts(language);
+        if (names != null) for (String n : names) {
             File f = new File("/system/fonts", n);
             if (!f.canRead()) continue;
             if (to.length() == f.length()) return;
@@ -75,7 +89,8 @@ final class GameText {
             try (InputStream in = new FileInputStream(f); OutputStream out = new FileOutputStream(to)) { copy(in, out); }
             return;
         }
-        Log.w("WDRecomp", "game text: no Devanagari font on this phone");
+        if (names != null) Log.w("WDRecomp", "game text: no font for " + language + " on this phone");
+        to.delete();
     }
     private static void copy(InputStream in, OutputStream out) throws IOException {
         byte[] b = new byte[1 << 16];

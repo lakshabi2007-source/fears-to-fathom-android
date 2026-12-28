@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.3.13
+
+- Six more languages, in the launcher, on the touch buttons and in the app's messages: Portuguese (Brazil), Spanish (Latin America) next to
+  Spanish (Spain), Turkish, Russian, Tamil and Punjabi. That makes 13 with English.
+- The game's text can use the phone's font for Tamil, Punjabi, Russian and letters with marks, where the game has no letters of its own.
+- The language list has two columns.
+
 ## v0.3.12
 - "Unlock all aliens" is a round button of its own in the row at the top, with an open padlock and its name below. It can be moved and resized like the others. It is gone from the typing bar.
 - When all are unlocked, a second tap asks whether to try the other aliens too: those that the game has not switched on yet but that have a character. They can look stiff or miss powers.

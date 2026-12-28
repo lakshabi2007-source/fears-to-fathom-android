@@ -40,6 +40,7 @@ html,body{width:100%;height:100%;background:#000;overflow:hidden;font-family:Fir
 .row{height:46px;background:#ffffff14;border:2px solid transparent;display:flex;align-items:center;justify-content:space-between;padding:0 16px;margin-bottom:7px;font:700 14px Fira;letter-spacing:2px}
 .row.sel{background:linear-gradient(#b6ff6e,#5fe01c);color:#06210c;border-color:#fff}
 .row em{font-style:normal;font-weight:700;color:#7dff3a;letter-spacing:1px}.row.sel em{color:#06210c}
+#panel.two{width:800px}#panel.two #rows{display:grid;grid-template-columns:1fr 1fr;column-gap:10px}
 #hint{font:500 11px Fira;letter-spacing:2px;color:#a8e0b0;margin-top:6px;text-align:center}
 /* Arabic and Hindi letters join: no space between them, and more height (their font is the phone's) */
 .joined *{letter-spacing:0!important}
@@ -83,7 +84,7 @@ html,body{width:100%;height:100%;background:#000;overflow:hidden;font-family:Fir
 </div>
 <script>
 /* the words of the chosen language (assets/lang), looked up by the English ones */
-var W={},LANGS=[["auto","Same as phone"],["en","English"],["hi","हिन्दी"],["es","Español"],["ar","العربية"],["fa","فارسی"],["id","Indonesia"],["fil","Filipino"]];
+var W={},LANGS=[["auto","Same as phone"],["en","English"],["hi","हिन्दी"],["es","Español (España)"],["es-419","Español (Latinoamérica)"],["pt","Português (Brasil)"],["tr","Türkçe"],["ru","Русский"],["ta","தமிழ்"],["pa","ਪੰਜਾਬੀ"],["ar","العربية"],["fa","فارسی"],["id","Indonesia"],["fil","Filipino"]];
 try{W=JSON.parse(Android.words())}catch(e){}
 function t(s){return W[s]||(/^\d+ (→ \d+|MB|FPS)$/.test(s)?'\u2066'+s+'\u2069':s)}
 document.querySelectorAll('[data-t]').forEach(function(e){e.textContent=t(e.textContent)});
@@ -95,7 +96,7 @@ MENU.forEach(function(m,i){var d=document.createElement('div');d.className='tab'
  d.addEventListener('click',function(){if(panel)return;sel=i;render();act(i)});tabs.appendChild(d)});
 function $(i){return document.getElementById(i)}
 function render(){var c=tabs.children;for(var i=0;i<c.length;i++)c[i].classList.toggle('sel',i==sel);
- var L=S.speak||'en';document.documentElement.lang=L;document.body.className=L=='ar'||L=='fa'?'joined rtl':L=='hi'?'joined':'';
+ var L=S.speak||'en';document.documentElement.lang=L;document.body.className=L=='ar'||L=='fa'?'joined rtl':L=='hi'||L=='ta'||L=='pa'||L=='ru'?'joined':'';
  $('lang').lastChild.textContent=LANGS.filter(function(x){return x[0]==L})[0][1];
  $('stat').textContent=t('DATA')+' '+t(S.found?'FOUND ✓':'NOT FOUND')+' · '+t(S.res)+' · '+t(S.fps);$('ver').textContent=S.ver||'';
  if(panel)drawPanel()}
@@ -115,8 +116,8 @@ var PANELS={
 function cyc(k){try{setState(JSON.parse(Android.cycle(k)))}catch(e){}}
 function openP(k){panel=PANELS[k];prow=0;$('panelwrap').style.display='flex';drawPanel()}
 function closeP(){panel=null;$('panelwrap').style.display='none'}
-function drawPanel(){$('ph').textContent=t(panel.t).toUpperCase();var r=panel.rows(),h='';
- r.forEach(function(x,i){h+='<div class="row'+(i==prow?' sel':'')+'" data-i="'+i+'"><span>'+t(x[0]).toUpperCase()+'</span><em>'+String(x[1]).split(' · ').map(t).join(' · ').toUpperCase()+'</em></div>'});
+function drawPanel(){$('panel').className=panel==PANELS.lang?'two':'';$('ph').textContent=t(panel.t).toLocaleUpperCase(S.speak||'en');var r=panel.rows(),h='';
+ r.forEach(function(x,i){h+='<div class="row'+(i==prow?' sel':'')+'" data-i="'+i+'"><span>'+t(x[0]).toLocaleUpperCase(S.speak||'en')+'</span><em>'+String(x[1]).split(' · ').map(t).join(' · ').toLocaleUpperCase(S.speak||'en')+'</em></div>'});
  $('rows').innerHTML=h;var rs=$('rows').children;
  for(var i=0;i<rs.length;i++)(function(i){rs[i].addEventListener('click',function(){prow=i;var f=panel.rows()[i][2];if(f)f();if(panel)drawPanel()})})(i)}
 function act(i){

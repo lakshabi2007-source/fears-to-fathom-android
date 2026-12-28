@@ -19,7 +19,7 @@ import java.util.Locale;
  */
 final class Words {
     static final String PREF = "lang";
-    static final String[] ALL = { "auto", "en", "hi", "es", "ar", "fa", "id", "fil" };
+    static final String[] ALL = { "auto", "en", "hi", "es", "ar", "fa", "id", "fil", "pt", "es-419", "tr", "ru", "ta", "pa" };
     private static String have = "";
     private static HashMap<String, String> map = new HashMap<>();
     private Words() { }
@@ -31,10 +31,14 @@ final class Words {
     static void choose(Context c, String l) {
         for (String a : ALL) if (a.equals(l)) c.getSharedPreferences(Launcher.PREFS, Context.MODE_PRIVATE).edit().putString(PREF, l).commit();
     }
-    /** "en", "hi", "es", "ar", "fa", "id" or "fil" */
+    /** one of ALL, never "auto". "es" is the Spanish of Spain, "es-419" that of Latin America, "pt" the Portuguese of Brazil. */
     static String language(Context c) {
         String l = chosen(c);
-        if ("auto".equals(l)) l = android.content.res.Resources.getSystem().getConfiguration().getLocales().get(0).getLanguage();
+        if ("auto".equals(l)) {
+            Locale phone = android.content.res.Resources.getSystem().getConfiguration().getLocales().get(0);
+            l = phone.getLanguage();
+            if ("es".equals(l) && !phone.getCountry().isEmpty() && !"ES".equals(phone.getCountry())) l = "es-419";
+        }
         if ("in".equals(l)) l = "id";         // (Java's old name of Indonesian)
         if ("tl".equals(l)) l = "fil";
         for (int i = 1; i < ALL.length; i++) if (ALL[i].equals(l)) return l;
