@@ -150,7 +150,7 @@ public class WdActivity extends SDLActivity {
      */
     static void writeEngineIni(File user, String preset, boolean small, int fps, int mali, boolean made) {
         boolean low = "low".equals(preset), high = "high".equals(preset);
-        int scale = low ? 60 : high ? 100 : 80;
+        int scale = low ? 70 : high ? 100 : 80;
         if (mali == Gpu.WEAK) scale = low ? 50 : high ? 80 : 65;
         /* Frame generation needs time on the graphics chip as well (0.2.2's log: Balanced with it 96 % busy, every third
          * made picture too late) */
@@ -185,7 +185,7 @@ public class WdActivity extends SDLActivity {
             "r.Shadow.DistanceScale=" + (high ? "1.0" : "0.7"),
             "r.StaticMeshLODDistanceScale=" + (low ? "2.0" : high ? "1.0" : "1.4"), "r.DetailMode=" + (low ? 0 : high ? 2 : 1),
             "fx.Niagara.QualityLevel=" + (low ? 0 : high ? 2 : 1), "r.ParticleLODBias=" + (low ? 2 : high ? 0 : 1),
-            "r.Streaming.PoolSize=" + (low ? 500 : high ? 1200 : 800),
+            "r.Streaming.PoolSize=" + (low ? 600 : high ? 1200 : 800),
         };
         /* Low: what the graphics chip does without being missed at this resolution (all of them exist in this game's engine) */
         String[] lighter = {
@@ -193,7 +193,7 @@ public class WdActivity extends SDLActivity {
             "r.Tonemapper.Quality=1", "r.LensFlareQuality=0", "r.RefractionQuality=0", "r.FastBlurThreshold=0", "r.Filter.SizeScale=0.7",
             "r.SSS.Quality=0", "r.SSS.Scale=0", "r.SubsurfaceScattering=0", "r.TranslucencyLightingVolumeDim=24", "r.TranslucencyVolumeBlur=0",
             "r.Forward.LightGridSizeZ=16", "r.HeterogeneousVolumes=0", "r.Water.SingleLayer.Reflection=0", "r.ParticleLightQuality=0",
-            "r.MinScreenRadiusForLights=0.06", "r.LightMaxDrawDistanceScale=0.5", "r.Streaming.MipBias=1",
+            "r.MinScreenRadiusForLights=0.06", "r.LightMaxDrawDistanceScale=0.5", "r.Tonemapper.Sharpen=0.7",
             /* Trees and leaves were three quarters of the picture's time in the park (0.1.0's log): simpler shapes sooner, small ones
              * left out earlier, no second pass for how their leaves move (only TAA needs it, Low uses FXAA) */
             "foliage.LODDistanceScale=0.35", "foliage.MinimumScreenSize=0.03", "foliage.CullDistanceScale=0.6", "foliage.DitheredLOD=0", "grass.Enable=0",
@@ -235,6 +235,13 @@ public class WdActivity extends SDLActivity {
     static native void nativeSetPad(int buttons, int lt, int rt, int lx, int ly, int rx, int ry);
     static native void nativeTap(float x, float y);
     static native void nativeMouse(int what, float x, float y);    // 0 goes there, 1 goes there and presses, 2 goes there and lets go, 3 lets go where it is
+    static native void nativeBattery(int tenths);                  // its temperature, tenths of a degree
+    private final android.content.BroadcastReceiver battery = new android.content.BroadcastReceiver() {
+        @Override public void onReceive(android.content.Context c, android.content.Intent i) {
+            int t = i.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, 0);
+            if (t > 0) try { nativeBattery(t); } catch (UnsatisfiedLinkError e) { Log.w("WDRecomp", "battery: " + e); }
+        }
+    };
     static native boolean nativePointer();                         // the game shows its mouse pointer: a menu
     static native void nativeLook(float dx, float dy);
     static native void nativeKey(int vk, boolean down);
@@ -405,6 +412,7 @@ public class WdActivity extends SDLActivity {
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        registerReceiver(battery, new android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED));
         if (mSurface == null) return;
         android.content.Intent in = getIntent();
         SharedPreferences prefs = getSharedPreferences(Launcher.PREFS, MODE_PRIVATE);
@@ -591,6 +599,7 @@ public class WdActivity extends SDLActivity {
 
     @Override protected void onDestroy() {
         bootHandler.removeCallbacks(bootPoll);
+        try { unregisterReceiver(battery); } catch (IllegalArgumentException e) { Log.w("WDRecomp", "battery: " + e); }
         super.onDestroy();
         /* Clean native process teardown so relaunch never hits SDL single-window state */
         Process.killProcess(Process.myPid());

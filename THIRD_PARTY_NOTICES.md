@@ -44,5 +44,47 @@ Building the Android APK fetches and links the following open-source third-party
 - **License**: BSD-3-Clause; MIT / Public Domain (Unlicense)
 - **Usage**: BC textures converted to ETC2 / EAC on GPUs without BC formats (`gfx/dxvk/hp_bcemu.cpp`).
 
+## `wwe2k14-recomp`
+- **Project**: <https://github.com/Jarrodfeng/wwe2k14-recomp> (Jarrod)
+- **License**: BSD-3-Clause
+- **Usage**: Ideas against heat on phones, written anew here: real work and the rate of now for Android's performance hints, SDL's event wait
+  (`runtime/src/android_perf.c`, `android/native/android_main.c`).
+
+```
+BSD 3-Clause License
+
+Copyright (c) 2026, Jarrod (github.com/Jarrodfeng)
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+## `WWE2K14-Android`
+- **Project**: <https://github.com/UnknuwProjects/WWE2K14-Android>
+- **License**: GPL-3.0
+- **Usage**: The idea to go by the battery's temperature (`runtime/src/android_perf.c`, `steady.c`); no code.
+
 ## Game
 GALVAN is made by Haez. Ben 10 is a trademark of its owners. This is an independent, unofficial project.

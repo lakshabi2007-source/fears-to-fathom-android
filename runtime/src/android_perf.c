@@ -47,7 +47,7 @@ void w64_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 
 typedef void *(*GetManager)(void);
 typedef void *(*CreateSession)(void *manager, const int32_t *tids, size_t n, int64_t target_ns);
-typedef int (*ReportDuration)(void *session, int64_t ns);
+typedef int (*ReportDuration)(void *session, int64_t ns);         /* (and the one that changes the wanted time: the same shape) */
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static int32_t tids[64];
@@ -58,8 +58,11 @@ static int have_fast, nfast, have_prime, have_little;
 static void *session;
 static GetManager get_manager;
 static CreateSession create_session;
-static ReportDuration report;
+static ReportDuration report, new_target;
 static const int64_t TARGET_NS = 16666667;
+volatile int usf_battery;                                 /* tenths of a degree, 0: not known */
+extern volatile int usf_fps_now;                          /* steady.c */
+uint64_t usf_main_cpu_ns(void);
 
 static long cpu_num(int cpu, const char *what) {
     char p[96];
@@ -115,6 +118,7 @@ static void init(void) {
         get_manager = (GetManager)dlsym(lib, "APerformanceHint_getManager");
         create_session = (CreateSession)dlsym(lib, "APerformanceHint_createSession");
         report = (ReportDuration)dlsym(lib, "APerformanceHint_reportActualWorkDuration");
+        new_target = (ReportDuration)dlsym(lib, "APerformanceHint_updateTargetWorkDuration");
     }
     w64_log("[perf] %d cores, %d fast (%s), ADPF %s", n, nfast, nfast >= 4 ? "every game thread on them" : "the main thread on them",
             get_manager && create_session && report ? "available" : "not available");
@@ -291,10 +295,15 @@ static void tell_heat(void) {
     const float used = room ? room(mgr, 0) : -1.0f;
     const int mid = first_cpu(&rest);
     const long may = top_freq(mid, "scaling_max_freq"), can = top_freq(mid, "cpuinfo_max_freq");
-    usf_hot = st >= 2 || used >= 0.85f || (may > 0 && can > 0 && may * 4 < can * 3);
+    /* The battery's temperature (from Java, tenths of a degree): some phones, a Poco F5 among them, say "status 0" and no number for
+     * the limit while they are already at half their clock. It is known before that. (Idea: WWE2K14-Android, UnknuwProjects.) */
+    static int warm;
+    const int bat = usf_battery;
+    if (bat >= 410) warm = 1; else if (bat < 390) warm = 0;
+    usf_hot = warm || st >= 2 || used >= 0.85f || (may > 0 && can > 0 && may * 4 < can * 3);
     if (st == last && n % 15 != 1) return;
     last = st;
-    w64_log("[heat] status %d, %.2f of the limit%s | fast cores %ld and %ld MHz", st, (double)used, usf_hot ? ", hot" : "",
+    w64_log("[heat] battery %.1f C, status %d, %.2f of the limit%s | fast cores %ld and %ld MHz", bat / 10.0, st, (double)used, usf_hot ? ", hot" : "",
             cur_freq(CPU_COUNT(&prime) ? first_cpu(&prime) : 0) / 1000, cur_freq(first_cpu(&rest)) / 1000);
 }
 static void sweep(void) {
@@ -353,6 +362,19 @@ void usf_perf_frame(void) {
     }
     void *s = session;
     pthread_mutex_unlock(&lock);
-    if (s && d > 0 && d < 1000000000LL) report(s, d);
+    /* What is asked for is the rate of now, and what is told is the work, not the time from picture to picture: with the waiting in it
+     * the phone thinks that it is always late and keeps its clocks up. (Both from wwe2k14-recomp, Jarrod.) */
+    if (s) {
+        static int fps;
+        static int64_t mine, main_;
+        if (new_target && usf_fps_now > 0 && usf_fps_now != fps) { fps = usf_fps_now; new_target(s, 1000000000LL / fps); }
+        struct timespec c;
+        clock_gettime(CLOCK_THREAD_CPUTIME_ID, &c);
+        const int64_t a = c.tv_sec * 1000000000LL + c.tv_nsec, b = (int64_t)usf_main_cpu_ns();
+        int64_t w = a - mine > b - main_ ? a - mine : b - main_;
+        const int first = !mine;
+        mine = a; main_ = b;
+        if (!first && w > 0 && d > 0 && d < 1000000000LL) report(s, w < d ? w : d);
+    }
 }
 #endif

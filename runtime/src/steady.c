@@ -41,6 +41,9 @@ static uint64_t main_cpu_ns(void) {
     return v;
 }
 
+uint64_t usf_main_cpu_ns(void) { return main_cpu_ns(); }
+volatile int usf_fps_now;                                 /* the rate of now, for the phone (android_perf.c) */
+
 static uint64_t burst_until;
 static int pause_now(uint64_t now) { return twice_60 && (s.lv == 1 || (s.lv == 0 && now < burst_until)); }
 
@@ -74,6 +77,17 @@ static void judge(uint64_t now, int target, int steady, double fps, double work,
     }
     s.bad = 0;
     if (!steady) return;
+    /* A hot phone: no try to go up, and from 60 down to 30 shown at 60 before it takes its clocks down. Once at half of them it cannot
+     * hold 30 either (0.3.19's log: 28 a second at first, 17 after four minutes). In a menu with little to do it may stay. */
+    if (usf_hot) {
+        s.good = 0;
+        if (twice_60 && s.lv < 2 && work > have * 0.45) {
+            s.lv = 2; s.down_at = now; s.hold_until = now + 60000000000ull;
+            usf_fg_pause = pause_now(now);
+            w64_log("[steady] the phone is hot: %d fps now%s", rates[s.lv], step_name());
+        }
+        return;
+    }
     if (s.tried && now - s.up_at > 60000000000ull) { s.tried = 0; s.hold = 0; }
     if (!s.lv || now < s.hold_until || work <= 0) { s.good = 0; return; }
     double want = 1000.0 / rates[s.lv - 1];
@@ -123,5 +137,6 @@ int usf_rate(uint64_t now, int cap, int steady) {
         s.start = now; s.cpu = c; s.frames = 0;
         if (steady) target = rates[s.lv];
     }
+    usf_fps_now = target;
     return target;
 }

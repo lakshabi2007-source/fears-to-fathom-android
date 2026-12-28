@@ -189,6 +189,7 @@ int w64_audio_sink_open(int rate, int channels)
     }
     const char *ll_env = getenv("W64_AUDIO_LL");
     int low_latency = (ll_env && *ll_env) ? atoi(ll_env) : 1;
+    SDL_SetHint(SDL_HINT_POLL_SENTINEL, "0");             /* (some SDL 3 wait for events without sleeping: wwe2k14-recomp, Jarrod) */
     SDL_SetHint(SDL_HINT_ANDROID_LOW_LATENCY_AUDIO, low_latency ? "1" : "0");
     SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, low_latency ? "512" : "1024");
     SDL_AudioSpec spec = { SDL_AUDIO_F32, channels, rate };
@@ -314,6 +315,13 @@ JNIEXPORT void JNICALL Java_com_galvan_volvisionmods_WdActivity_nativeTap(JNIEnv
     uint64_t packed = (uint64_t)(uint32_t)px | ((uint64_t)(uint32_t)py << 32);
     pthread_t th;
     if (pthread_create(&th, NULL, tap_thread, (void *)(uintptr_t)packed) == 0) pthread_detach(th);
+}
+
+extern volatile int usf_battery;                          /* android_perf.c */
+JNIEXPORT void JNICALL Java_com_galvan_volvisionmods_WdActivity_nativeBattery(JNIEnv *env, jclass cls, jint tenths)
+{
+    (void)env; (void)cls;
+    usf_battery = tenths;
 }
 
 /* A finger that is the mouse (the game's menus): what it does goes through a queue, in order, to a thread of its own, because a press

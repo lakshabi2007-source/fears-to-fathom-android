@@ -3,7 +3,8 @@
  *
  * The game is in English only and brings no list of its texts. Unreal keeps each one as a small object (FTextHistory_Base): the
  * number of its namespace and of its key, and the English words. Every 90 seconds, on a slow core, the game's memory is looked through
- * for these objects; what is new goes to saves/game_texts.txt as "namespace <tab> key <tab> words". Only reads. W64_GAME_TEXT=0: off.
+ * for these objects; what is new goes to saves/game_texts.txt as "namespace <tab> key <tab> words". Only reads. Only with W64_GAME_TEXT=1:
+ * all the words are known now, and it took a fifth of a core for a while each time.
  *
  * The addresses are those of GALVAN 0.19.4; with another version the check at the start fails and nothing happens.
  */
@@ -157,5 +158,5 @@ void text_start(void)
 {
     const char *e = getenv("W64_GAME_TEXT");
     pthread_t t;
-    if (!(e && *e == '0') && pthread_create(&t, NULL, text_main, NULL) == 0) pthread_detach(t);
+    if (e && *e == '1' && pthread_create(&t, NULL, text_main, NULL) == 0) pthread_detach(t);
 }

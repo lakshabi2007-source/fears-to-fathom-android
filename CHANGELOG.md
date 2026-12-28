@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.3.21
+
+- The app knows the battery's temperature: from 41 degrees on it goes to 30 pictures a second shown at 60 before the phone slows itself down, and does not try for more until it is cooler (idea: WWE2K14-Android by UnknuwProjects).
+- The phone is told how much work a picture really is, and for which rate, on phones that take such hints (from wwe2k14-recomp by Jarrod).
+- The search for the game's words, a test tool, no longer runs while playing.
+- Low: a sharper picture (70 instead of 60 percent, full textures, light sharpening).
+
 ## v0.3.20
 
 - New button UNLOCK POWERS: the features of the Omnitrixes (ultimate forms, master control and the others) and the powers of the aliens.
