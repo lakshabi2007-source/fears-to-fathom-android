@@ -434,7 +434,7 @@ public class Launcher extends Activity {
           .append(" fps=").append(p.getInt(PREF_FPS, defaultFps()) == FPS_STEADY ? "steady" : String.valueOf(p.getInt(PREF_FPS, defaultFps())))
           .append(" framegen=").append(FrameGen.label(this))
           .append(" driver=").append(p.getString(VulkanDriverManager.PREF_DRIVER_MODE, "auto"))
-          .append(" weak=").append(weak(this)).append(" memory=").append(p.getInt(PREF_MEMORY, 2))
+          .append(" weak=").append(weak(this))
           .append(" touch=").append(p.getString(PREF_TOUCH, "auto")).append('\n');
         VulkanDriverManager.CustomDriver cd = VulkanDriverManager.findSelected(this, p);
         if (cd != null) {
@@ -1128,7 +1128,6 @@ public class Launcher extends Activity {
         i.putExtra("save_dir", saveDir(this).getAbsolutePath());
         final boolean weak = weak(this);
         i.putExtra("weak", weak);
-        i.putExtra("memory", p.getInt(PREF_MEMORY, 2));
         i.putExtra("res_mode", weak ? "540" : p.getString(PREF_RES, defaultRes()));
         GameText.install(this, gameDir(this), userDir(this), Words.language(this));
         i.putExtra("gfx_preset", weak ? "low" : p.getString(PREF_PRESET, defaultPreset()));

@@ -78,7 +78,6 @@ final class Updater {
 
     /** the page is ready: what's new after an update, else a look for a newer release */
     void start() {
-        if (version(a).contains("test")) return;        /* the test app stays what it is */
         String me = version(a), seen = p.getString("seen", null);
         p.edit().putString("seen", me).apply();
         new File(a.getCacheDir(), "update.apk").delete();

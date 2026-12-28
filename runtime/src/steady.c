@@ -52,6 +52,33 @@ static const char *step_name(void) {
     return s.lv == 0 ? ", shown at 120" : s.lv == 1 ? ", made pictures paused" : ", shown at 60";
 }
 
+/* How much of the processor's speed is enough (android_perf.c): 1 when the pictures are in time and the main thread has pauses. Slower
+ * cores do the same work with less heat; at the first late window all of it is there again, for 20 s at least. */
+volatile int usf_ease;
+static void ease(uint64_t now, int target, double fps, double work) {
+    static uint64_t until;
+    const double have = 1000.0 / target;
+    if (fps < target * 0.955 || work > have * 0.9) { usf_ease = 0; until = now + 20000000000ull; }
+    else if (work > 0 && work < have * 0.62 && now > until) usf_ease = 1;
+}
+/* 30 shown at 60 on a hot phone that cannot hold the 30 any more (16 to 24, each picture after another time, in 0.3.22's log): an even
+ * 20, shown at 40, has pauses in which it cools down. Back when it is not hot, or when the work would fit again. */
+static int calm20;
+static void hot_and_slow(uint64_t now, double fps, double work, int gpu) {
+    static int slow, fits; static uint64_t since;
+    if (!calm20) {
+        slow = usf_hot && fps > 8 && fps < 24.5 ? slow + 1 : 0;
+        if (slow < 3) return;
+        calm20 = 1; since = now; fits = 0;
+        w64_log("[steady] hot, and %.0f fps instead of 30: an even 20 now, shown at 40", fps);
+        return;
+    }
+    fits = work > 0 && work < 25 && (gpu < 0 || gpu < 58) ? fits + 1 : 0;
+    if (now - since < 45000000000ull || (usf_hot && fits < 3)) return;
+    calm20 = slow = 0;
+    w64_log("[steady] main thread %.1f ms, GPU %d%%%s: 30 again, shown at 60", work, gpu, usf_hot ? "" : ", not hot");
+}
+
 /* One window of about 4 s is over. work: ms of the main thread for a picture (0: unknown); gpu: percent (-1: unknown). */
 static void judge(uint64_t now, int target, int steady, double fps, double work, int gpu) {
     double have = 1000.0 / target;
@@ -64,8 +91,8 @@ static void judge(uint64_t now, int target, int steady, double fps, double work,
          * 1.3 GHz in 0.2.0's log, and the pictures come later still.) */
         /* (Nor for a chip that has pauses anyway, or for one slow window: 0.3.6's log, 27.12.: a half second of loading in the menu, 49 % busy,
          * and new alien powers in a fight, 61 % busy, each took the highest clock for minutes. The phone got hot, the processor went from
-         * 2.5 to 1.2 GHz, and the game from 30 to 25.) */
-        if (s.bad >= 2 && gpu >= (usf_hot ? 80 : 65) && work < have * 0.8) gpu_kgsl_faster();
+         * 2.5 to 1.2 GHz, and the game from 30 to 25. 0.3.22's log: at 72 % the same again, for two minutes, before the battery had 39 degrees.) */
+        if (s.bad >= 2 && gpu >= 85 && !usf_hot && work < have * 0.8) gpu_kgsl_faster();
         if (!steady || s.bad < 3 || s.lv == lowest) return;
         if (s.tried && now - s.up_at < 40000000000ull) { s.hold = s.hold ? s.hold * 2 : 24000000000ull; if (s.hold > 200000000000ull) s.hold = 200000000000ull; }
         s.hold_until = now + (s.hold ? s.hold : 12000000000ull);
@@ -111,7 +138,10 @@ int usf_rate(uint64_t now, int cap, int steady) {
         else if (hz && *hz && atoi(hz) < 110) { rates[1] = 40; lowest = 1; }
         s.start = now; s.cpu = main_cpu_ns();
     }
-    int target = steady ? rates[s.lv] : cap;
+    static int made = -1;
+    if (made < 0) { const char *f = getenv("W64_FG"); made = f && *f == '1'; }
+    const int pairs = made && !steady && cap == 30;
+    int target = steady ? rates[s.lv] : pairs && calm20 ? 20 : cap;
     int film = film_present(now, target);                /* a film is on the screen: its rate, and nothing is judged by it */
     if (film) { s.start = now; s.cpu = main_cpu_ns(); s.frames = 0; return film; }
     s.frames++;
@@ -133,7 +163,10 @@ int usf_rate(uint64_t now, int cap, int steady) {
     if (now - s.start >= 4000000000ull) {
         uint64_t c = main_cpu_ns();
         double t = (double)(now - s.start) / 1e9;
-        judge(now, target, steady, s.frames / t, c > s.cpu ? (double)(c - s.cpu) / 1e6 / s.frames : 0, usf_gpu_busy);
+        const double work = c > s.cpu ? (double)(c - s.cpu) / 1e6 / s.frames : 0;
+        judge(now, target, steady, s.frames / t, work, usf_gpu_busy);
+        ease(now, target, s.frames / t, work);
+        if (pairs) { hot_and_slow(now, s.frames / t, work, usf_gpu_busy); target = calm20 ? 20 : cap; }
         s.start = now; s.cpu = c; s.frames = 0;
         if (steady) target = rates[s.lv];
     }

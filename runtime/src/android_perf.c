@@ -16,6 +16,8 @@
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
 #endif
+#include <errno.h>
+#include <signal.h>
 #include <stdint.h>
 
 void usf_perf_thread(void);
@@ -248,6 +250,46 @@ static void prime_or_not(void) {
     sched_setaffinity(tids[0], sizeof fast, &fast);
     away = 10;
 }
+/* Slower cores for the same work (steady.c, usf_ease). In 0.3.22's log the mid cores were at their highest clock, 2.5 GHz, for threads
+ * that worked a quarter of the time, until the phone was hot and took half of it away. Android lets an app tell the most speed
+ * that a thread of its own is worth (uclamp, 1024 is the fastest core at its highest clock); a phone that does not know it says so once.
+ * W64_EASE=0: never. */
+struct sched_ext_ { uint32_t size, policy; uint64_t flags; int32_t nice; uint32_t priority; uint64_t runtime, deadline, period; uint32_t least, most; };
+static volatile sig_atomic_t not_allowed;
+static void on_sigsys(int n) { (void)n; not_allowed = 1; }
+static int worth(int32_t tid, uint32_t most) {
+    struct sched_ext_ a = { .size = 56, .flags = 0x08 | 0x10 | 0x40, .most = most };     /* keep policy, keep the rest, only the most */
+    return syscall(SYS_sched_setattr, tid, &a, 0) == 0 ? 0 : errno;
+}
+static int ease_on = -1, ease_now;
+static void ease_look(void) {
+    extern volatile int usf_ease;
+    if (ease_on < 0) {
+        const char *e = getenv("W64_EASE");
+        ease_on = !(e && *e == '0') && have_prime;
+        if (ease_on) {                                   /* (a system filter that does not know the call sends a signal instead of an error) */
+            struct sigaction sa = { .sa_handler = on_sigsys }, old;
+            sigaction(SIGSYS, &sa, &old);
+            const int err = worth(gettid(), 1024);
+            sigaction(SIGSYS, &old, NULL);
+            ease_on = !err && !not_allowed;
+            w64_log("[ease] the speed of a thread can %s (%d%s)", ease_on ? "be limited" : "not be limited here", err, not_allowed ? ", not allowed" : "");
+        }
+    }
+    if (!ease_on) return;
+    if (usf_ease != ease_now) {
+        static int told;
+        ease_now = usf_ease;
+        if (told++ < 30) w64_log("[ease] %s", ease_now ? "pictures in time: slower cores are enough" : "all of the speed again");
+    } else if (!ease_now) return;                         /* (while it is on: new threads get it too) */
+    DIR *d = opendir("/proc/self/task");
+    struct dirent *e;
+    while (d && (e = readdir(d))) {
+        const int32_t t = atoi(e->d_name);
+        if (t > 0) worth(t, !ease_now ? 1024 : ntids && t == tids[0] ? 800 : 560);
+    }
+    if (d) closedir(d);
+}
 static void sweep_prime(void) {                           /* threads made by the main one (DXVK's, the driver's) got its mask */
     DIR *d = opendir("/proc/self/task");
     struct dirent *e;
@@ -299,7 +341,7 @@ static void tell_heat(void) {
      * the limit while they are already at half their clock. It is known before that. (Idea: WWE2K14-Android, UnknuwProjects.) */
     static int warm;
     const int bat = usf_battery;
-    if (bat >= 410) warm = 1; else if (bat < 390) warm = 0;
+    if (bat >= 400) warm = 1; else if (bat < 385) warm = 0;
     usf_hot = warm || st >= 2 || used >= 0.85f || (may > 0 && can > 0 && may * 4 < can * 3);
     if (st == last && n % 15 != 1) return;
     last = st;
@@ -309,7 +351,7 @@ static void tell_heat(void) {
 static void sweep(void) {
     tell_heat();
     static int32_t render;
-    if (have_prime) { prime_or_not(); sweep_prime(); return; }
+    if (have_prime) { prime_or_not(); sweep_prime(); ease_look(); return; }
     if (!have_fast || nfast >= 4 || getenv("USF_PIN_ALL")) return;
     if (!render) {
         render = gettid();

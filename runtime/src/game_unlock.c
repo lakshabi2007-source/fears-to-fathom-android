@@ -127,9 +127,9 @@ static int run_with(uint64_t obj, uint64_t fn, uint8_t *parms, uint64_t list, ui
 static int run_many(call_t *c, int n)                     /* a few in each picture, so that none takes long */
 {
     int ok = 1;
-    for (int i = 0; ok && i < n; i += 8) {
+    for (int i = 0; ok && i < n; i += 12) {
         pthread_mutex_lock(&g_one);
-        g_more.c = c + i; g_more.n = n - i < 8 ? n - i : 8;
+        g_more.c = c + i; g_more.n = n - i < 12 ? n - i : 12;
         ok = run_one(0, 0, NULL, 0, 0, 0, 0);
         g_more.n = 0;
         pthread_mutex_unlock(&g_one);
@@ -720,7 +720,7 @@ static int find_pictures(void)
  *  - Low: two of three cars are parked: hidden, no collision, no physics, no ticks, no timer. They still exist, so that no script
  *    misses them. A path has 3 people instead of 8, the others are put away the same way.
  * Looked through every 10 s, on this thread; the game's own functions do it, on the main thread. */
-enum { K_NONE = 1, K_CAR, K_DRIVE, K_OBSTACLE, K_PATH, K_CROWD, K_SKY, K_NEAR, K_DATA, K_TIMER, K_KINDS };
+enum { K_NONE = 1, K_CAR, K_DRIVE, K_OBSTACLE, K_PATH, K_CROWD, K_SKY, K_NEAR, K_DATA, K_TIMER, K_MESH, K_WIDGET, K_BAR, K_KINDS };
 static struct { uint64_t cls; int n; uint8_t kind; } g_cls[16384];
 typedef struct { uint64_t o; int kind; } thing_t;
 static int kind_of(uint64_t cls)
@@ -735,7 +735,11 @@ static int kind_of(uint64_t cls)
         if (!strncmp(b, "BP_Traffic_path", 15)) return K_PATH;
         if (!strcmp(b, "BP_SplineCrowd_C")) return K_CROWD;
         if (!strcmp(b, "UDS_PlayerOcclusion_C")) return K_SKY;
-        if (!strcmp(b, "BPC_PlayerDistance_C") || !strcmp(b, "BPC_Wind_C")) return K_NEAR;
+        if (!strcmp(b, "BPC_PlayerDistance_C") || !strcmp(b, "BPC_Wind_C") || !strcmp(b, "BPC_ScreenWidget_Base_C") ||
+            !strcmp(b, "BPC_InteractionKey_C") || !strcmp(b, "DynamicHealth_BPC_C")) return K_NEAR;
+        if (!strcmp(b, "SkeletalMeshComponent")) return K_MESH;
+        if (!strcmp(b, "WidgetComponent")) return K_WIDGET;
+        if (!strcmp(b, "BP_ExtendedProgressBar_C")) return K_BAR;
         if (!strcmp(b, "Galvan_GameData_C")) return K_DATA;
         if (!strcmp(b, "KismetSystemLibrary")) return K_TIMER;
     }
@@ -814,54 +818,108 @@ static int add_call(call_t *c, int n, int cap, uint64_t o, const char *name, con
     c[n] = (call_t){ o, fn, p };
     return n + 1;
 }
-/* A looping timer that calls "name" in that object: when there is one, the same again, but once in a picture at most and not more often
- * than "least". Tells how it was, a few times. */
-static void calm_timer(uint64_t lib, uint64_t o, const char *name, float least)
+/* Looping timers: when that object has one for that function, the same again, but once in a picture at most and not more often than
+ * "least". Many at once: two questions for each, then the new timers. A script sets some of them later than we look: 4 looks. (A
+ * function with parameters has none, 0.3.22's log: a car's "Drive" and "Set Distance on road".) */
+static const struct { int kind; const char *name; float least; } TIMERS[] = {
+    { K_PATH, "Sort objects order array event", 0.5f }, { K_SKY, "Runtime Tick", 0.3f }, { K_BAR, "Update Widget", 0.2f },
+    { K_NEAR, "Track", 0.25f }, { K_NEAR, "Calculate Alert Distance", 0.25f } };
+enum { TIMER_KINDS = sizeof TIMERS / sizeof *TIMERS, ASKED = 1500 };
+static float ret_float(uint64_t fn, const uint8_t *p)
 {
-    static uint16_t text[6][64]; static const char *of[6]; static int told[6];
-    char b[128];
-    int t = 0;
-    while (t < 6 && of[t] && strcmp(of[t], name)) t++;
-    if (t == 6) return;
-    if (!of[t]) { of[t] = name; for (int i = 0; name[i] && i < 63; i++) text[t][i] = (uint16_t)name[i]; }
-    const struct { const uint16_t *s; int32_t n, max; } str = { text[t], (int32_t)strlen(name) + 1, (int32_t)strlen(name) + 1 };
-    float v[2] = { 0, 0 };
-    for (int k = 0; k < 2; k++) {
-        const uint64_t fn = function(g64(lib + 0x10), k ? "K2_GetTimerRemainingTime" : "K2_GetTimerElapsedTime");
-        uint8_t *p = fn ? room_for(fn) : NULL;
-        uint64_t q = fn ? g64(fn + 0x50) : 0;
-        if (!p || !set_parm(fn, p, "Object", &o, 8) || !set_parm(fn, p, "FunctionName", &str, 16) || !run(lib, fn, p)) return;
-        for (int i = 0; q && i < 12; i++, q = g64(q + 0x18)) if (g32(q + 0x38) & P_RET) memcpy(&v[k], p + g32(q + 0x44), 4);
-        free(p);
+    uint64_t q = g64(fn + 0x50);
+    float v = -1;
+    for (int i = 0; q && i < 12; i++, q = g64(q + 0x18)) if (g32(q + 0x38) & P_RET) memcpy(&v, p + g32(q + 0x44), 4);
+    return v;
+}
+static void calm_timers(uint64_t lib, const thing_t *t, int n)
+{
+    static uint16_t text[TIMER_KINDS][64];
+    static struct { uint64_t o; uint8_t k, looks; } seen[6000]; static int ns;
+    static struct { uint64_t o; int k; } ask[ASKED];
+    static call_t c[2 * ASKED];
+    const uint64_t lc = g64(lib + 0x10), el = function(lc, "K2_GetTimerElapsedTime"), re = function(lc, "K2_GetTimerRemainingTime"), st = function(lc, "K2_SetTimer");
+    if (!el || !re || !st) return;
+    int na = 0, nc = 0, set[TIMER_KINDS] = { 0 };
+    float was[TIMER_KINDS] = { 0 };
+    for (int i = 0; i < n && na < ASKED; i++) for (int k = 0; k < TIMER_KINDS && na < ASKED; k++) {
+        if (t[i].kind != TIMERS[k].kind) continue;
+        int j = 0;
+        while (j < ns && (seen[j].o != t[i].o || seen[j].k != k)) j++;
+        if (j == ns) { if (ns == 6000) continue; seen[ns].o = t[i].o; seen[ns].k = (uint8_t)k; seen[ns++].looks = function(g64(t[i].o + 0x10), TIMERS[k].name) ? 0 : 4; }
+        if (seen[j].looks >= 4) continue;
+        seen[j].looks++;
+        ask[na].o = t[i].o; ask[na++].k = k;
     }
-    if (!(v[0] >= 0) || !(v[1] >= 0) || v[0] + v[1] < 0.0005f || v[0] + v[1] > 5.0f) { if (told[t]++ < 2) w64_log("[city] %s.%s: no timer (%g, %g)", NM(g64(o + 0x10) + 0x18, b), name, (double)v[0], (double)v[1]); return; }
-    const float was = v[0] + v[1], now = was > least ? was : least, none = 0;
-    const uint8_t yes = 1;
-    const uint64_t fn = function(g64(lib + 0x10), "K2_SetTimer");
-    uint8_t *p = fn ? room_for(fn) : NULL;
-    if (!p || !set_parm(fn, p, "Object", &o, 8) || !set_parm(fn, p, "FunctionName", &str, 16) || !set_parm(fn, p, "Time", &now, 4) ||
-        !set_parm(fn, p, "bLooping", &yes, 1) || !set_parm(fn, p, "bMaxOncePerFrame", &yes, 1)) return;
-    set_parm(fn, p, "InitialStartDelay", &none, 4);
-    run(lib, fn, p);
-    free(p);
-    if (told[t]++ < 2) w64_log("[city] %s.%s: every %.1f ms -> %.1f, once in a picture at most", NM(g64(o + 0x10) + 0x18, b), name, (double)was * 1000, (double)now * 1000);
+    if (!na) return;
+    struct { const uint16_t *s; int32_t n, max; } str[TIMER_KINDS];
+    for (int k = 0; k < TIMER_KINDS; k++) {
+        const int l = (int)strlen(TIMERS[k].name);
+        for (int i = 0; i < l; i++) text[k][i] = (uint16_t)TIMERS[k].name[i];
+        str[k].s = text[k]; str[k].n = str[k].max = l + 1;
+    }
+    for (int i = 0; i < na; i++) for (int w = 0; w < 2; w++) {
+        const uint64_t fn = w ? re : el;
+        uint8_t *p = room_for(fn);
+        if (!p || !set_parm(fn, p, "Object", &ask[i].o, 8) || !set_parm(fn, p, "FunctionName", &str[ask[i].k], 16)) return;
+        c[nc++] = (call_t){ lib, fn, p };
+    }
+    if (!run_many(c, nc)) return;
+    nc = 0;
+    for (int i = 0; i < na; i++) {
+        const float a = ret_float(el, c[2 * i].parms), b = ret_float(re, c[2 * i + 1].parms), all = a + b;
+        const int k = ask[i].k;
+        free(c[2 * i].parms); free(c[2 * i + 1].parms);
+        if (!(a >= 0) || !(b >= 0) || all < 0.0005f || all >= TIMERS[k].least) continue;
+        const float none = 0; const uint8_t yes = 1;
+        uint8_t *p = room_for(st);
+        if (!p || !set_parm(st, p, "Object", &ask[i].o, 8) || !set_parm(st, p, "FunctionName", &str[k], 16) || !set_parm(st, p, "Time", &TIMERS[k].least, 4) ||
+            !set_parm(st, p, "bLooping", &yes, 1) || !set_parm(st, p, "bMaxOncePerFrame", &yes, 1)) continue;
+        set_parm(st, p, "InitialStartDelay", &none, 4);
+        c[nc++] = (call_t){ lib, st, p };                 /* (its place is one whose questions are read already) */
+        for (int j = 0; j < ns; j++) if (seen[j].o == ask[i].o && seen[j].k == k) seen[j].looks = 4;
+        set[k]++; was[k] = all;
+    }
+    if (nc && run_many(c, nc)) for (int i = 0; i < nc; i++) free(c[i].parms);
+    for (int k = 0; k < TIMER_KINDS; k++) if (set[k]) w64_log("[city] %s: %d timers, every %.0f ms -> %.0f", TIMERS[k].name, set[k], (double)was[k] * 1000, (double)TIMERS[k].least * 1000);
+}
+/* A character that is not in the picture: no animation but what a move of its needs (the engine's own choice "OnlyTickMontagesWhenNotRendered").
+ * The alien one was before stays there, hidden, and all of them went on: with each transformation the main thread had more to do
+ * (0.3.22's log: Four Arms, Gravattack, Way Big, Water Hazard and Nanomech, while playing as Wildvine). */
+/* (Not one that is itself invisible all the time: such a body moves the one that is seen, and must go on.) */
+static int flag(uint64_t o, const char *name)             /* a yes/no variable: -1 when there is none */
+{
+    const uint64_t v = variable(g64(o + 0x10), name);
+    uint8_t how[4] = { 0 }, b = 0;                        /* size of the field, byte in it, mask of the byte, mask of the field */
+    if (!v || !get(v + 0x70, how, 4) || !how[2] || !get(o + g32(v + 0x44) + how[1], &b, 1)) return -1;
+    return (b & how[2]) != 0;
+}
+static int only_when_seen(uint64_t o, int *drivers)
+{
+    if (flag(o, "bVisible") != 1 || flag(o, "bHiddenInGame") != 0) { ++*drivers; return 0; }
+    const uint64_t v = variable(g64(o + 0x10), "VisibilityBasedAnimTickOption");
+    uint8_t is = 0;
+    if (!v || !get(o + g32(v + 0x44), &is, 1) || is >= 3) return 0;
+    *(uint8_t *)(uintptr_t)(o + g32(v + 0x44)) = 3;
+    return 1;
 }
 static int is_in(uint64_t *l, int n, uint64_t o) { for (int i = 0; i < n; i++) if (l[i] == o) return 1; return 0; }
 static void city(int low)
 {
-    enum { CAP = 6000, CALLS = 4000 };
+    enum { CAP = 9000, CALLS = 6000, KNOWN = 24000 };
     static thing_t t[CAP], part[CAP];
     static call_t c[CALLS];
-    static uint64_t known[4096], away[600];
+    static uint64_t known[KNOWN], away[600];
     static int nk, cars, worlds, sums[4], weak = -1;
     if (weak < 0) { const char *w = getenv("W64_WEAK"); weak = w && *w == '1'; }       /* "Low-end phone": one car of 6, one person */
     const int people = weak ? 1 : 3;
-    static const float half = 0.5f, quarter = 0.25f;
+    static const float half = 0.5f, quarter = 0.25f, tenth = 0.1f;
     static const uint8_t yes = 1, no = 0;
     uint64_t lib = 0;
     int n = walk(t, CAP, NULL, 0), nc = 0, na = 0, seen = 0, fresh = 0;
     for (int i = 0; i < n; i++) { if (t[i].kind == K_TIMER) lib = t[i].o; seen += t[i].kind == K_CAR || t[i].kind == K_CROWD; }
-    if (nk > 3000) nk = 0;
+    int still = 0, drivers = 0;
+    if (nk > KNOWN - 6000) nk = 0;
     if (seen && worlds < 2 && (worlds == 0 || nk > 0)) { worlds++; tell_world(); }
     for (int i = 0; i < n; i++) {
         const uint64_t o = t[i].o;
@@ -869,13 +927,17 @@ static void city(int low)
             const uint64_t v = low ? variable(g64(o + 0x10), "MaxAICars") : 0;
             if (v && g32(o + g32(v + 0x44)) == 15 && !is_in(known, nk, o)) { *(uint32_t *)(uintptr_t)(o + g32(v + 0x44)) = 5; w64_log("[city] at most 15 cars of the other kind -> 5"); }
         }
-        if (t[i].kind == K_TIMER || is_in(known, nk, o) || nk >= 4096) continue;
+        if (t[i].kind == K_TIMER || is_in(known, nk, o) || nk >= KNOWN) continue;
         known[nk++] = o;
         fresh++;
         switch (t[i].kind) {
         case K_CAR: if (low && cars++ % (weak ? 6 : 3) && na < 600) { away[na++] = o; sums[0]++; } else sums[1]++; break;
         case K_SKY: nc = add_call(c, nc, CALLS, o, "SetComponentTickInterval", "FloatProperty", &half, 4); break;
         case K_NEAR: nc = add_call(c, nc, CALLS, o, "SetComponentTickInterval", "FloatProperty", &quarter, 4); break;
+        case K_MESH: still += only_when_seen(o, &drivers); break;
+        case K_WIDGET: if (low) nc = add_call(c, nc, CALLS, o, "SetComponentTickInterval", "FloatProperty", &tenth, 4); break;
+        case K_DRIVE: if (low) nc = add_call(c, nc, CALLS, o, "SetComponentTickInterval", "FloatProperty", &tenth, 4); break;
+        case K_OBSTACLE: nc = add_call(c, nc, CALLS, o, "SetComponentTickInterval", "FloatProperty", &quarter, 4); break;
         case K_CROWD: {
             const uint64_t k = g64(o + 0x10), all = variable(k, "TotalSpawns"), list = variable(k, "NPCList");
             if (!low || !all || !list) break;
@@ -887,24 +949,6 @@ static void city(int low)
             *(uint32_t *)(uintptr_t)(at + 8) = (uint32_t)people;
             break; }
         }
-    }
-    /* the cars that drive, and what belongs to them */
-    if (lib) for (int i = 0; i < n; i++) {
-        const uint64_t o = t[i].o;
-        if (t[i].kind != K_DRIVE && t[i].kind != K_OBSTACLE && t[i].kind != K_PATH) continue;
-        static uint64_t calm[1024]; static int nm;
-        if (is_in(calm, nm, o)) continue;
-        if (nm == 1024) nm = 0;
-        calm[nm++] = o;
-        if (is_in(away, na, g64(o + 0x20))) {             /* it will be parked: no timer at all */
-            static const uint16_t drive[] = { 'D', 'r', 'i', 'v', 'e', 0 };
-            const struct { const uint16_t *s; int32_t n, max; } str = { drive, 6, 6 };
-            const uint64_t fn = t[i].kind == K_DRIVE ? function(g64(lib + 0x10), "K2_ClearTimer") : 0;
-            uint8_t *p = fn ? room_for(fn) : NULL;
-            if (p && nc < CALLS && set_parm(fn, p, "Object", &o, 8) && set_parm(fn, p, "FunctionName", &str, 16)) c[nc++] = (call_t){ lib, fn, p };
-        } else if (t[i].kind == K_DRIVE) calm_timer(lib, o, "Drive", 0);
-        else if (t[i].kind == K_OBSTACLE) calm_timer(lib, o, "Set Distance on road", 0.2f);
-        else calm_timer(lib, o, "Sort objects order array event", 0.5f);
     }
     if (na) {
         const int np = walk(part, CAP, away, na);
@@ -921,6 +965,8 @@ static void city(int low)
     }
     const int ok = nc ? run_many(c, nc) : 1;
     for (int i = 0; i < nc && ok; i++) free(c[i].parms);
+    if (still || drivers) w64_log("[city] %d characters: animated only while they can be seen; %d invisible ones left as they are", still, drivers);
+    if (lib) calm_timers(lib, t, n);
     if (fresh) w64_log("[city] %d new things; cars: %d parked, %d drive; people put away: %d; %d calls%s%s", fresh, sums[0], sums[1], sums[2], nc, ok ? "" : ", no answer", lib ? "" : ", no timers");
 }
 static void *menu_main(void *u)

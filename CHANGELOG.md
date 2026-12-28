@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.3.23
+
+- Heat: characters that cannot be seen are no longer animated. The aliens one was before stay in the game, hidden, and all of them went on: every transformation made the phone work more.
+- Heat: while the pictures are in time, the game's threads ask for slower cores (where the phone allows it). The graphics chip's highest clock is asked for much less often.
+- Frame generation 30 -> 60 on a hot phone that cannot hold 30: an even 20, shown at 40, until it has cooled down.
+- New switch in GRAPHICS: Low-end phone. 540p, the lightest settings, one traffic car of six, one person in a crowd.
+- Health bars, key hints, waypoints and distances look around a few times a second instead of in every picture.
+
 ## v0.3.22
 
 - The city: the traffic's timers no longer run several times in a picture when the phone is slow; scripts that only look around do it a few times a second.
