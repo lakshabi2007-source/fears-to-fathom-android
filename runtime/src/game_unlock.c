@@ -1,5 +1,5 @@
 /*
- * game_unlock.c - the button UNLOCK ALL ALIENS.
+ * game_unlock.c - the cheat codes: all aliens, crystals.
  *
  * GALVAN keeps every alien with its tags (Gameplay.State.Available, .Enabled, .CanUnlock, .Unlocked). The button runs the game's own
  * function "Unlock Character" for each one that is available, the way its vending machine does (type "Form"), on the game's main

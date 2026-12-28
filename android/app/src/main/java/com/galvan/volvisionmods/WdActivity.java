@@ -276,6 +276,31 @@ public class WdActivity extends SDLActivity {
         }
         unlock(1);
     }
+    /** the button CHEAT CODES: a box to type one in */
+    void codes() {
+        final android.widget.EditText t = new android.widget.EditText(this);
+        t.setSingleLine(true);
+        t.setHint(Words.t("Type your code"));
+        t.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        t.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE | android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        final android.app.AlertDialog d = new android.app.AlertDialog.Builder(this).setTitle(Words.t("Cheat codes")).setView(t)
+            .setPositiveButton(android.R.string.ok, (a, w) -> code(t.getText().toString())).setNegativeButton(android.R.string.cancel, null).create();
+        t.setOnEditorActionListener((v, action, e) -> {
+            if (action != android.view.inputmethod.EditorInfo.IME_ACTION_DONE) return false;
+            d.dismiss(); code(t.getText().toString()); return true;
+        });
+        if (d.getWindow() != null) d.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+        d.show();
+        t.requestFocus();
+    }
+    private void code(String typed) {
+        if (typed.trim().isEmpty()) return;
+        switch (Codes.of(typed)) {
+            case Codes.CRYSTALS: crystals(); break;
+            case Codes.ALIENS: unlockAll(); break;
+            default: say(Words.t("Wrong code"));
+        }
+    }
     /** 9,999,999 crystals, for the powers and aliens in the game's menu */
     void crystals() {
         if (nativeUnlock(4)[0] == 1) return;

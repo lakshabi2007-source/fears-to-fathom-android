@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.3.17
+
+- CHEAT CODES: one touch button instead of "Max crystals" and "Unlock all aliens". It opens a box to type a code in.
+
 ## v0.3.16
 
 - "Max crystals": a touch button that raises the crystals to 9,999,999 with the game's own function for rewards. Powers and aliens in the
