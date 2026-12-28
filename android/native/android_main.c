@@ -316,6 +316,66 @@ JNIEXPORT void JNICALL Java_com_galvan_volvisionmods_WdActivity_nativeTap(JNIEnv
     if (pthread_create(&th, NULL, tap_thread, (void *)(uintptr_t)packed) == 0) pthread_detach(th);
 }
 
+/* A finger that is the mouse (the game's menus): what it does goes through a queue, in order, to a thread of its own, because a press
+ * has to wait until the game has seen the pointer arrive. Moves that nobody has looked at yet are replaced by the newest one. */
+int w64_user32_cursor_shown(void);
+static struct { int what, x, y; } g_mouse[64];
+static int g_mouse_n, g_mouse_on;
+static pthread_mutex_t g_mouse_mu = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t g_mouse_cv = PTHREAD_COND_INITIALIZER;
+static void *mouse_thread(void *arg)
+{
+    (void)arg;
+    pthread_setname_np(pthread_self(), "IO-mouse");
+    int down = 0, lx = 0, ly = 0;
+    for (;;) {
+        pthread_mutex_lock(&g_mouse_mu);
+        while (!g_mouse_n) pthread_cond_wait(&g_mouse_cv, &g_mouse_mu);
+        const int what = g_mouse[0].what, x = what == 3 ? lx : g_mouse[0].x, y = what == 3 ? ly : g_mouse[0].y;
+        memmove(g_mouse, g_mouse + 1, sizeof *g_mouse * (size_t)--g_mouse_n);
+        pthread_mutex_unlock(&g_mouse_mu);
+        const uint64_t at = (uint64_t)(uint16_t)x | (uint64_t)(uint16_t)y << 16;
+        if (what != 3) {
+            w64_user32_mouse_pos(x, y);
+            w64_user32_raw_mouse(x - lx, y - ly, 0, 0);
+            w64_user32_post_input(0x0200, down ? 1 : 0, at);
+            lx = x; ly = y;
+        }
+        if (what == 1 && !down) {
+            w64_user32_hold_frames(2);
+            down = 1;
+            w64_user32_key_state(1, 1); w64_user32_raw_mouse(0, 0, 0x0001, 0); w64_user32_post_input(0x0201, 1, at);
+            w64_user32_hold_frames(2);                        /* (at least so long, for a short tap) */
+        } else if (what >= 2 && down) {
+            down = 0;
+            w64_user32_key_state(1, 0); w64_user32_raw_mouse(0, 0, 0x0002, 0); w64_user32_post_input(0x0202, 0, at);
+        }
+    }
+    return NULL;
+}
+JNIEXPORT void JNICALL Java_com_galvan_volvisionmods_WdActivity_nativeMouse(JNIEnv *env, jclass cls, jint what, jfloat x, jfloat y)
+{
+    (void)env; (void)cls;
+    pthread_t th;
+    pthread_mutex_lock(&g_mouse_mu);
+    if (!g_mouse_on) { g_mouse_on = 1; if (pthread_create(&th, NULL, mouse_thread, NULL)) g_mouse_on = 0; else pthread_detach(th); }
+    int i = g_mouse_n;
+    if (i && what == 0 && g_mouse[i - 1].what == 0) i--;
+    if (i < 64) {
+        g_mouse[i].what = what;
+        g_mouse[i].x = (int)(x * (float)(g_sw > 0 ? g_sw : 1280));
+        g_mouse[i].y = (int)(y * (float)(g_sh > 0 ? g_sh : 720));
+        g_mouse_n = i + 1;
+    }
+    pthread_cond_signal(&g_mouse_cv);
+    pthread_mutex_unlock(&g_mouse_mu);
+}
+JNIEXPORT jboolean JNICALL Java_com_galvan_volvisionmods_WdActivity_nativePointer(JNIEnv *env, jclass cls)
+{
+    (void)env; (void)cls;
+    return w64_user32_cursor_shown() ? JNI_TRUE : JNI_FALSE;
+}
+
 JNIEXPORT void JNICALL Java_com_galvan_volvisionmods_WdActivity_nativeLook(JNIEnv *env, jclass cls, jfloat dx, jfloat dy)
 {
     (void)env; (void)cls;

@@ -327,8 +327,9 @@ static void *look_main(void *u)
     (void)u;
     prctl(PR_SET_NAME, "game-look", 0, 0, 0);
     setpriority(PRIO_PROCESS, (id_t)syscall(SYS_gettid), 19);
-    const char *d = getenv("W64_SAVEDIR");
+    const char *d = getenv("W64_SAVEDIR"), *all = getenv("W64_GAME_LOOK");
     char f[1024];
+    if (!(all && *all == '2')) return NULL;               /* (what it had to find out is known, and it cost pictures while playing) */
     snprintf(f, sizeof f, "%s/game_look.txt", d && *d ? d : w64_userdir);
     sleep(60);
     look_keys();
@@ -379,6 +380,7 @@ void look_start(void)
     if ((e && *e == '0') || g_nmods <= 0 || g_mods[0].base != 0x140000000ull || g_mods[0].size < 0x9f00000 || memcmp((void *)(uintptr_t)ASK_CALL, is, 5)) return;
     limit_start();
     hook_save();
+    { void w64_menu_start(void); w64_menu_start(); }      /* game_unlock.c: the menu's preview picture */
     pthread_t t;
     if (!pthread_create(&t, NULL, look_main, NULL)) pthread_detach(t);
 }

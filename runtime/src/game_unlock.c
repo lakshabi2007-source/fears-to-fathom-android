@@ -1,5 +1,5 @@
 /*
- * game_unlock.c - the cheat codes: all aliens, crystals.
+ * game_unlock.c - the cheat codes: all aliens, crystals. At the end: the preview picture in the game's menu.
  *
  * GALVAN keeps every alien with its tags (Gameplay.State.Available, .Enabled, .CanUnlock, .Unlocked). The button runs the game's own
  * function "Unlock Character" for each one that is available, the way its vending machine does (type "Form"), on the game's main
@@ -101,7 +101,16 @@ void w64_unlock_tick(CPU *c)
     atomic_store_explicit(&g_done, ok ? 1 : -1, memory_order_release);
 }
 /* Runs it and waits for the end. The parameters stay (they are never freed: the game may still hold something out of them). */
+static int run_one(uint64_t obj, uint64_t fn, uint8_t *parms, uint64_t list, uint64_t list_is, uint64_t at, size_t n);
 static int run_with(uint64_t obj, uint64_t fn, uint8_t *parms, uint64_t list, uint64_t list_is, uint64_t at, size_t n)
+{
+    static pthread_mutex_t one = PTHREAD_MUTEX_INITIALIZER;                                         /* (the menu's thread asks too) */
+    pthread_mutex_lock(&one);
+    const int ok = run_one(obj, fn, parms, list, list_is, at, n);
+    pthread_mutex_unlock(&one);
+    return ok;
+}
+static int run_one(uint64_t obj, uint64_t fn, uint8_t *parms, uint64_t list, uint64_t list_is, uint64_t at, size_t n)
 {
     g_job.obj = obj; g_job.fn = fn; g_job.parms = parms; g_job.list = list; g_job.list_is = list_is; g_job.at = at; g_job.n = n;
     atomic_store(&g_done, 0);
@@ -209,10 +218,10 @@ static int has_character(const char *n)
     for (size_t i = 0; i < sizeof no / sizeof *no; i++) if (strcasestr(n, no[i])) return 0;
     return 1;
 }
-static int aliens(uint64_t game, uint64_t cls, alien_t *to, int cap)
+static int entries(uint64_t game, uint64_t cls, const char *map, alien_t *to, int cap)
 {
     char b[128];
-    const uint64_t p = variable(cls, "Transformations");
+    const uint64_t p = variable(cls, map);
     if (!p) return 0;
     const uint64_t at = game + g32(p + 0x44), d = g64(at);
     const int n = (int)g32(at + 8), vo = (int)g32(p + 0x80), sz = (int)g32(p + 0x8C);
@@ -231,6 +240,7 @@ static int aliens(uint64_t game, uint64_t cls, alien_t *to, int cap)
     }
     return m;
 }
+static int aliens(uint64_t game, uint64_t cls, alien_t *to, int cap) { return entries(game, cls, "Transformations", to, cap); }
 static int count_open(const alien_t *a, int n)
 {
     int m = 0;
@@ -340,6 +350,32 @@ static void the_rest(void)
         if (!p || !set_parm(fn, p, "Tag", tag, 8) || !run_with(g_tags, fn, p, g_list, g_list_is, g_rest[i].tags, 32)) return;
     }
 }
+/* The Omnitrixes: the same kind of list, "Unlock Omnitrix" is the game's function. In the game's menu they are bought with crystals
+ * by holding UNLOCK; the code for the aliens opens them as well. Those without a tag are not finished in the game. */
+static void omnitrixes(uint64_t cls)
+{
+    static alien_t a[64];
+    char b[128], line[900];
+    int n = entries(g_game, cls, "Omnitrixes", a, 64), k = 0;
+    line[0] = 0;
+    for (int i = 0; i < n && k < (int)sizeof line - 130; i++) k += snprintf(line + k, sizeof line - (size_t)k, " %s%s", NM(a[i].at + 16, b), has_tag(a[i].tags, "State.Unlocked", NULL) ? " (open)" : "");
+    w64_log("[omnitrix] %d, %d more without a tag:%s", n, g_unfinished, line);
+    if (!n) return;
+    tell_tags("omnitrixes before", a, n);
+    if (count_open(a, n) == n) return;
+    const uint64_t fn = function(cls, "Unlock Omnitrix"), key = fn ? parm(fn, NULL, "SoftObjectProperty", 0) : 0;
+    if (fn) tell_function(fn);
+    for (int i = 0; key && g32(key + 0x34) == 40 && i < n; i++) {
+        if (has_tag(a[i].tags, "State.Unlocked", NULL)) continue;
+        uint8_t *p = room_for(fn);
+        if (g64(g_list) != g_list_is || !p || !get(a[i].at, p + g32(key + 0x44), 40) || !run(g_game, fn, p)) break;
+        usleep(60000);
+    }
+    usleep(500000);
+    n = entries(g_game, cls, "Omnitrixes", a, 64);
+    if (n && count_open(a, n) < n) { all_by_tag(a, n); usleep(200000); n = entries(g_game, cls, "Omnitrixes", a, 64); }
+    tell_tags("omnitrixes after", a, n);
+}
 int w64_save_seen;                                        /* game_look.c: there is a saved game, or was one written */
 static void save(uint64_t cls)
 {
@@ -388,6 +424,7 @@ static void *unlock_main(void *u)
         tell_tags("with the others", a, n);
         atomic_store(&g_all, n); atomic_store(&g_have, now);
     }
+    omnitrixes(cls);
     if (now > before) save(cls);
     result = n && now == n ? 2 : 4;
 end:
@@ -465,3 +502,100 @@ void w64_unlock_start(int others)
     if (pthread_create(&t, NULL, unlock_main, others ? (void *)1 : NULL)) atomic_store(&g_state, 4); else pthread_detach(t);
 }
 void w64_unlock_state(int out[3]) { out[0] = atomic_load(&g_state); out[1] = atomic_load(&g_have); out[2] = atomic_load(&g_all); }
+
+/* ------------------------------------------------------------------ the game menu's preview picture */
+/* The game's menu shows the chosen alien or Omnitrix as a second picture of a small 3D room, 1980 x 1080 whatever the resolution is:
+ * more work for a phone's graphics chip than the city behind it. While a menu is open (the game shows its pointer) this looks for
+ * such pictures and has Unreal make them half as wide and high ("ResizeRenderTarget2D"). */
+int w64_user32_cursor_shown(void) __attribute__((weak));
+static uint64_t g_rt_cls, g_draw;                         /* the class of these pictures, Unreal's helper for them */
+static uint32_t g_rt_w, g_rt_h;                           /* where their size is in them */
+static uint64_t g_small[32]; static int g_smalls;
+static void smaller(uint64_t o)
+{
+    uint32_t w = g32(o + g_rt_w), h = g32(o + g_rt_h);
+    char b[128];
+    if (w < 1600 || w > 4096 || h < 900 || h > 2304 || w * 10 < h * 13 || w * 10 > h * 26) return;       /* (a screen's shape) */
+    int tries = 0;
+    for (int i = 0; i < g_smalls; i++) tries += g_small[i] == o;
+    if (tries >= 3 || g_smalls >= 32) return;
+    g_small[g_smalls++] = o;
+    const uint64_t fn = function(g64(g_draw + 0x10), "ResizeRenderTarget2D");
+    uint8_t *p = fn ? room_for(fn) : NULL;
+    const uint32_t nw = w / 2, nh = h / 2;
+    if (!p || !set_parm(fn, p, "TextureRenderTarget2D", &o, 8) || !set_parm(fn, p, "Width", &nw, 4) || !set_parm(fn, p, "Height", &nh, 4)) { w64_log("[menu] no way to change a picture's size"); return; }
+    const int ok = run(g_draw, fn, p);
+    w64_log("[menu] the preview %s: %u x %u -> %u x %u%s", NM(o + 0x18, b), w, h, g32(o + g_rt_w), g32(o + g_rt_h), ok ? "" : " (no answer)");
+}
+/* every object's class, a thousand at a time */
+static int find_pictures(void)
+{
+    enum { N = 1000 };
+    static struct { uint64_t o, x[2]; } item[N];
+    static uint64_t k[N], seen[8192];
+    static struct iovec r[N];
+    char b[128];
+    const uint32_t num = g32(UNLOCK_OBJECTS + 0x14);
+    uint64_t found[32];
+    int n = 0;
+    if (num < 1000 || num > 8000000) return 0;
+    const int learn = !g_rt_cls;                          /* the first time: which class it is */
+    if (learn) { memset(seen, 0, sizeof seen); g_draw = 0; }
+    for (uint32_t i = 0; i < num;) {
+        uint32_t m = num - i < N ? num - i : N;
+        if ((i & 0xFFFF) + m > 0x10000) m = 0x10000 - (i & 0xFFFF);
+        const uint64_t chunk = g64(g64(UNLOCK_OBJECTS) + 8 * (uint64_t)(i >> 16));
+        if (!chunk || !get(chunk + 24 * (uint64_t)(i & 0xFFFF), item, 24 * (size_t)m)) { i += m; continue; }
+        i += m;
+        uint32_t c = 0;
+        for (uint32_t j = 0; j < m; j++) if (item[j].o > 0x10000) { item[c].o = item[j].o; r[c].iov_base = (void *)(uintptr_t)(item[j].o + 0x10); r[c++].iov_len = 8; }
+        for (uint32_t at = 0; at < c;) {
+            struct iovec l = { k + at, 8 * (size_t)(c - at) };
+            const long got = syscall(SYS_process_vm_readv, getpid(), &l, 1UL, r + at, (unsigned long)(c - at), 0UL);
+            const uint32_t have = got > 0 ? (uint32_t)(got / 8) : 0;
+            for (uint32_t j = at; j < at + have; j++) {
+                if (!learn) { if (k[j] == g_rt_cls && n < 32) found[n++] = item[j].o; continue; }
+                uint32_t q = (uint32_t)(k[j] >> 4) * 2654435761u >> 19;
+                int tries = 0;
+                while (seen[q] && seen[q] != k[j] && tries++ < 64) q = (q + 1) & 8191;
+                if (seen[q] == k[j]) continue;
+                seen[q] = k[j];
+                NM(k[j] + 0x18, b);
+                if (!strcmp(b, "KismetRenderingLibrary")) g_draw = item[j].o;
+                else if (!strcmp(b, "TextureRenderTarget2D")) {
+                    const uint64_t w = variable(k[j], "SizeX"), h = variable(k[j], "SizeY");
+                    if (w && h) { g_rt_w = g32(w + 0x44); g_rt_h = g32(h + 0x44); g_rt_cls = k[j]; }
+                }
+            }
+            at += have;
+            if (at < c) at++;                             /* (one that has just gone) */
+        }
+    }
+    if (learn) {
+        if (!g_draw) g_rt_cls = 0;                        /* both or none */
+        return g_rt_cls ? find_pictures() : 0;
+    }
+    for (int i = 0; i < n; i++) if (!(g32(found[i] + 8) & 0x10)) smaller(found[i]);
+    return n;
+}
+static void *menu_main(void *u)
+{
+    (void)u;
+    prctl(PR_SET_NAME, "IO-menu", 0, 0, 0);
+    static const uint8_t is[] = { 0x40, 0x55, 0x56, 0x57, 0x41, 0x54, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57, 0x48, 0x81, 0xEC, 0x00 };
+    if (!w64_user32_cursor_shown || memcmp((void *)(uintptr_t)RUN_FUNCTION, is, sizeof is)) return NULL;
+    sleep(20);
+    for (int open = 0;; usleep(200000)) {
+        if (!w64_user32_cursor_shown()) { open = 0; continue; }
+        open++;
+        if (open == 1 || open == 3 || open == 6 || open == 12 || open % 25 == 0) find_pictures();
+    }
+    return NULL;
+}
+void w64_menu_start(void)
+{
+    const char *e = getenv("W64_MENU_SMALL");
+    pthread_t t;
+    if (e && *e == '0') return;
+    if (!pthread_create(&t, NULL, menu_main, NULL)) pthread_detach(t);
+}

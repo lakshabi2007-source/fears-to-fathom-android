@@ -232,6 +232,8 @@ public class WdActivity extends SDLActivity {
 
     static native void nativeSetPad(int buttons, int lt, int rt, int lx, int ly, int rx, int ry);
     static native void nativeTap(float x, float y);
+    static native void nativeMouse(int what, float x, float y);    // 0 goes there, 1 goes there and presses, 2 goes there and lets go, 3 lets go where it is
+    static native boolean nativePointer();                         // the game shows its mouse pointer: a menu
     static native void nativeLook(float dx, float dy);
     static native void nativeKey(int vk, boolean down);
     static native void nativeType(String text);

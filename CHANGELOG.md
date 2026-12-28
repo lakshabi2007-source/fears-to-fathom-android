@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.3.18
+
+- The game's menus: a finger is a real mouse now. It presses as long as it is down, so buttons that must be held (UNLOCK in the store) and sliders work.
+- While a menu is open, the action buttons go away and the small ones move to the corner, so that nothing covers the menu.
+- The menu's preview picture was drawn at 1980x1080 whatever the resolution was; it is half as wide and high now, which should make the menu faster.
+- The Omnitrixes are opened together with the aliens.
+- Touch buttons follow the game's own key list: ABILITY 1 to 4, ATTACK 2, LOCK ON and RUN.
+- Less work in the background while playing (the test lists are no longer written).
+
 ## v0.3.17
 
 - CHEAT CODES: one touch button instead of "Max crystals" and "Unlock all aliens". It opens a box to type a code in.
