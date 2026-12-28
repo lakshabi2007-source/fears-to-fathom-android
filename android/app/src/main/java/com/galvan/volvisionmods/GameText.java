@@ -26,8 +26,9 @@ import java.util.zip.CRC32;
  * what is in there instead of the words in them. GALVAN brings no such file (English only), so ours is put there before each start:
  * made from assets/gametext/&lt;language&gt;.json, a list of [namespace, key, English, translation]. English, or no list: it is removed.
  *
- * Letters: the game has a font for Arabic and Persian. What no font of it has is drawn with LastResort.ttf (empty boxes); for Hindi, Tamil, Punjabi,
- * Russian and the letters with marks the phone's own font takes that file's place, in the folder whose files go before the game's (runtime/src/k32_file.c, game_overlay).
+ * Letters: the game's main font (Barlow Condensed) has Latin ones only. For the others the phone's own font is put where Unreal looks
+ * last, LastResort.ttf in the folder whose files go before the game's (runtime/src/k32_file.c, game_overlay); w64_jit.c last_font()
+ * switches that step on, which is off in a finished game.
  */
 final class GameText {
     private GameText() { }
@@ -72,6 +73,8 @@ final class GameText {
             case "hi": n = "Devanagari"; break;
             case "ta": n = "Tamil"; break;
             case "pa": n = "Gurmukhi"; break;
+            case "ar": case "fa":
+                return new String[] { "NotoNaskhArabicUI-Regular.ttf", "NotoNaskhArabic-Regular.ttf", "NotoSansArabicUI-VF.ttf", "NotoSansArabic-VF.ttf", "DroidNaskh-Regular.ttf" };
             case "ru": case "tr": case "pt": case "es": case "es-419": case "fil": case "id":
                 return new String[] { "Roboto-Regular.ttf", "RobotoStatic-Regular.ttf", "NotoSans-Regular.ttf", "DroidSans.ttf" };
             default: return null;

@@ -329,6 +329,26 @@ static void boxes_in_groups(void)
     w64_log("[compat] hidden or not, 16 objects to a draw: %d of 2 places changed", done);
 }
 
+/* Letters that no font of the game has (Hindi, Tamil, Russian ...). Unreal's last step for them is SlateDebug/Fonts/LastResort.ttf, but
+ * a finished game is built with that step off: FLegacySlateFontInfoCache's bIsLastResortFontAvailable = false, and such letters are
+ * not drawn at all. The launcher puts a font of the phone there when the chosen language needs one (GameText.java); then it is on:
+ *     mov byte [rdi+120h], sil (0)   ->   mov byte [rdi+120h], bpl (0FFh, "not found" in that function)
+ * The place is in the second half of the function, which has its own entry in the program's table: both are translated again. */
+static void last_font(const char *userdir)
+{
+    static const uint8_t is[8] = { 0x40, 0x88, 0xB7, 0x20, 0x01, 0x00, 0x00, 0xEB };
+    uint8_t *at = (uint8_t *)(uintptr_t)0x1416c26c0ull;
+    char font[1300];
+    struct stat st;
+    snprintf(font, sizeof font, "%s/game_overlay/Engine/Content/SlateDebug/Fonts/LastResort.ttf", userdir && *userdir ? userdir : ".");
+    if (stat(font, &st) != 0 || st.st_size < 1000) { w64_log("[text] letters: the game's own fonts"); return; }
+    if (g_mods[0].base != 0x140000000ull || g_mods[0].size < 0x1800000 || memcmp(at, is, sizeof is)) { w64_log("[text] letters of the phone: the place was not found"); return; }
+    at[2] = 0xAF;
+    const int a = w64_jit_retranslate(0x1416c2510ull), b = w64_jit_retranslate(0x1416c2533ull);
+    if (a || b) { at[2] = 0xB7; w64_jit_retranslate(0x1416c2510ull); w64_jit_retranslate(0x1416c2533ull); }
+    w64_log("[text] letters that the game has no font for: %s (%lld KB)", a || b ? "could not be switched on" : "with a font of the phone", (long long)st.st_size / 1024);
+}
+
 int w64_jit_setup(const char *userdir)
 {
     if (g_nmods <= 0) return -1;
@@ -351,6 +371,7 @@ int w64_jit_setup(const char *userdir)
     }
     w64_jit_prepare();
     boxes_in_groups();
+    last_font(userdir);
     { void look_start(void); look_start(); }          /* game_look.c */
     { void text_start(void); text_start(); }          /* game_text.c */
     uint64_t comp = 0, cached = 0, ahead = 0;

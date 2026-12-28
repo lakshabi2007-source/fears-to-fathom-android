@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.3.14
+
+- The game's text was invisible in Hindi and in the other languages whose letters the game has no font for (Arabic, Persian, Russian, Tamil,
+  Punjabi). Unreal's step for such letters is off in a finished game; it is switched on now and takes a font of the phone.
+
 ## v0.3.13
 
 - Six more languages, in the launcher, on the touch buttons and in the app's messages: Portuguese (Brazil), Spanish (Latin America) next to
