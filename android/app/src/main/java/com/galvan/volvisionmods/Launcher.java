@@ -52,6 +52,11 @@ public class Launcher extends Activity {
     static final int FPS_STEADY = 45;
     static final String PREF_TOUCH = "touch_mode"; // auto | on | off
     static final String PREF_FPSMETER = "fps_meter"; // boolean
+    static final String PREF_WEAK = "weak_phone";     // boolean: the switch "Low-end phone", over preset, resolution and frame rate
+    static final String PREF_MEMORY = "memory_rules"; // 3 | 2 | 1, the translator's memory order (SE64_JIT_TSO): only in the test app
+    static boolean weak(Activity a) {
+        return a.getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(PREF_WEAK, Gpu.mali(Gpu.name(a)) == Gpu.WEAK);
+    }
 
     private TextView status, helpView;
     private WebView web;
@@ -429,6 +434,7 @@ public class Launcher extends Activity {
           .append(" fps=").append(p.getInt(PREF_FPS, defaultFps()) == FPS_STEADY ? "steady" : String.valueOf(p.getInt(PREF_FPS, defaultFps())))
           .append(" framegen=").append(FrameGen.label(this))
           .append(" driver=").append(p.getString(VulkanDriverManager.PREF_DRIVER_MODE, "auto"))
+          .append(" weak=").append(weak(this)).append(" memory=").append(p.getInt(PREF_MEMORY, 2))
           .append(" touch=").append(p.getString(PREF_TOUCH, "auto")).append('\n');
         VulkanDriverManager.CustomDriver cd = VulkanDriverManager.findSelected(this, p);
         if (cd != null) {
@@ -821,6 +827,10 @@ public class Launcher extends Activity {
             String t = p.getString(PREF_TOUCH, "auto");
             o.put("touch", t.substring(0, 1).toUpperCase(Locale.ROOT) + t.substring(1));
             o.put("driver", driverLabel(p));
+            o.put("weak", weak(this) ? "On" : "Off");
+            if (weak(this)) { o.put("res", "540p"); o.put("preset", "Low"); if (!FrameGen.on(this)) o.put("fps", "30 FPS"); }
+            int mem = p.getInt(PREF_MEMORY, 2);
+            o.put("memory", mem == 3 ? "Safe" : mem == 2 ? "Fast" : "Fastest");
             o.put("meter", p.getBoolean(PREF_FPSMETER, false) ? "On" : "Off");
             o.put("ver", BuildConfig.VERSION_NAME);
             o.put("lang", Words.chosen(this)); o.put("speak", Words.language(this));
@@ -876,7 +886,22 @@ public class Launcher extends Activity {
         }
         @JavascriptInterface public String cycle(String key) {
             uiSync(() -> {
-                if ("res".equals(key)) resBtn.performClick();
+                if (weak(Launcher.this) && ("res".equals(key) || "preset".equals(key) || ("fps".equals(key) && !FrameGen.on(Launcher.this)))) {
+                    js("onStatus(" + JSONObject.quote(Words.t("Low-end phone is on: it sets this by itself")) + ")");
+                    return;
+                }
+                if ("weak".equals(key)) {
+                    getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(PREF_WEAK, !weak(Launcher.this)).apply();
+                    pushState();
+                }
+                else if ("memory".equals(key)) {
+                    SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
+                    int m = p.getInt(PREF_MEMORY, 2);
+                    p.edit().putInt(PREF_MEMORY, m == 1 ? 3 : m - 1).apply();
+                    js("onStatus(" + JSONObject.quote(Words.t("The next start takes a few minutes longer: the game's code is translated again")) + ")");
+                    pushState();
+                }
+                else if ("res".equals(key)) resBtn.performClick();
                 else if ("preset".equals(key)) presetBtn.performClick();
                 else if ("fps".equals(key)) {
                     if (FrameGen.on(Launcher.this)) js("onStatus(" + JSONObject.quote(getString(R.string.fg_fixed, FrameGen.label(Launcher.this))) + ")");
@@ -1101,13 +1126,16 @@ public class Launcher extends Activity {
         i.putExtra("game_dir", gameDir(this).getAbsolutePath());
         i.putExtra("user_dir", userDir(this).getAbsolutePath());
         i.putExtra("save_dir", saveDir(this).getAbsolutePath());
-        i.putExtra("res_mode", p.getString(PREF_RES, defaultRes()));
+        final boolean weak = weak(this);
+        i.putExtra("weak", weak);
+        i.putExtra("memory", p.getInt(PREF_MEMORY, 2));
+        i.putExtra("res_mode", weak ? "540" : p.getString(PREF_RES, defaultRes()));
         GameText.install(this, gameDir(this), userDir(this), Words.language(this));
-        i.putExtra("gfx_preset", p.getString(PREF_PRESET, defaultPreset()));
-        i.putExtra("fps_cap", p.getInt(PREF_FPS, defaultFps()));
+        i.putExtra("gfx_preset", weak ? "low" : p.getString(PREF_PRESET, defaultPreset()));
+        i.putExtra("fps_cap", weak ? 30 : p.getInt(PREF_FPS, defaultFps()));
         if (FrameGen.on(this)) {
             i.putExtra("fg_model", FrameGen.model(this).getAbsolutePath());
-            i.putExtra("fg_twice", FrameGen.twice(this));
+            i.putExtra("fg_twice", !weak && FrameGen.twice(this));
             if (FrameGen.dll(this).isFile()) i.putExtra("fg_dll", FrameGen.dll(this).getAbsolutePath());
         }
         i.putExtra("touch_mode", p.getString(PREF_TOUCH, "auto"));

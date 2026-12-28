@@ -853,10 +853,11 @@ static void city(int low)
     static thing_t t[CAP], part[CAP];
     static call_t c[CALLS];
     static uint64_t known[4096], away[600];
-    static int nk, cars, worlds, sums[4];
+    static int nk, cars, worlds, sums[4], weak = -1;
+    if (weak < 0) { const char *w = getenv("W64_WEAK"); weak = w && *w == '1'; }       /* "Low-end phone": one car of 6, one person */
+    const int people = weak ? 1 : 3;
     static const float half = 0.5f, quarter = 0.25f;
     static const uint8_t yes = 1, no = 0;
-    char b[128];
     uint64_t lib = 0;
     int n = walk(t, CAP, NULL, 0), nc = 0, na = 0, seen = 0, fresh = 0;
     for (int i = 0; i < n; i++) { if (t[i].kind == K_TIMER) lib = t[i].o; seen += t[i].kind == K_CAR || t[i].kind == K_CROWD; }
@@ -872,7 +873,7 @@ static void city(int low)
         known[nk++] = o;
         fresh++;
         switch (t[i].kind) {
-        case K_CAR: if (low && cars++ % 3 && na < 600) { away[na++] = o; sums[0]++; } else sums[1]++; break;
+        case K_CAR: if (low && cars++ % (weak ? 6 : 3) && na < 600) { away[na++] = o; sums[0]++; } else sums[1]++; break;
         case K_SKY: nc = add_call(c, nc, CALLS, o, "SetComponentTickInterval", "FloatProperty", &half, 4); break;
         case K_NEAR: nc = add_call(c, nc, CALLS, o, "SetComponentTickInterval", "FloatProperty", &quarter, 4); break;
         case K_CROWD: {
@@ -880,10 +881,10 @@ static void city(int low)
             if (!low || !all || !list) break;
             const uint64_t at = o + g32(list + 0x44), d = g64(at);
             const int have = (int)g32(at + 8);
-            if ((int)g32(o + g32(all + 0x44)) > 3) *(uint32_t *)(uintptr_t)(o + g32(all + 0x44)) = 3;
-            if (have <= 3 || have > 200 || !d) { if (!have) nk--; break; }       /* (none yet: again next time) */
-            for (int j = 3; j < have && na < 600; j++) { const uint64_t p = g64(d + 8 * (uint64_t)j); if (p) { away[na++] = p; sums[2]++; } }
-            *(uint32_t *)(uintptr_t)(at + 8) = 3;
+            if ((int)g32(o + g32(all + 0x44)) > people) *(uint32_t *)(uintptr_t)(o + g32(all + 0x44)) = (uint32_t)people;
+            if (have <= people || have > 200 || !d) { if (!have) nk--; break; }       /* (none yet: again next time) */
+            for (int j = people; j < have && na < 600; j++) { const uint64_t p = g64(d + 8 * (uint64_t)j); if (p) { away[na++] = p; sums[2]++; } }
+            *(uint32_t *)(uintptr_t)(at + 8) = (uint32_t)people;
             break; }
         }
     }

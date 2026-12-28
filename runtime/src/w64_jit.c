@@ -378,6 +378,7 @@ int w64_jit_setup(const char *userdir)
     w64_jit_stats(&comp, &cached);
     w64_jit_ahead(&ahead, NULL, NULL);
     if (ahead) w64_log("[jit] %llu functions translated ahead of time", (unsigned long long)ahead);
+    { const char *m = getenv("SE64_JIT_TSO"); w64_log("[jit] memory rules: level %s (3 safe, 2 fast, 1 fastest)", m ? m : "3"); }
     w64_log("[jit] Lazy JIT ready (%d PE images, %llu cached functions from %s)",
             g_nmods, (unsigned long long)cached, cdir);
     g_jit_ready = 1;

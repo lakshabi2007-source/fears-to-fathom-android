@@ -148,7 +148,7 @@ public class WdActivity extends SDLActivity {
      * settings from its command line). The heavy Unreal 5 parts are off in every preset: Lumen, virtual shadow maps,
      * Nanite and temporal super resolution cost more than a phone's GPU has.
      */
-    static void writeEngineIni(File user, String preset, boolean small, int fps, int mali, boolean made) {
+    static void writeEngineIni(File user, String preset, boolean small, int fps, int mali, boolean made, boolean weakest) {
         boolean low = "low".equals(preset), high = "high".equals(preset);
         int scale = low ? 70 : high ? 100 : 80;
         if (mali == Gpu.WEAK) scale = low ? 50 : high ? 80 : 65;
@@ -217,16 +217,23 @@ public class WdActivity extends SDLActivity {
             "r.Shadow.MaxResolution=512", "r.Shadow.MaxCSMResolution=512", "r.Shadow.CSM.MaxCascades=1", "r.ViewDistanceScale=0.4",
             "foliage.DensityScale=0.2", "r.BloomQuality=1", "r.Tonemapper.Quality=0", "fx.Niagara.QualityLevel=0", "r.DetailMode=0",
         };
+        /* "Low-end phone": less for the processor as well, which has to prepare each object, before the graphics chip draws it */
+        String[] least = {
+            "r.SkeletalMeshLODBias=2", "r.StaticMeshLODDistanceScale=3.0", "r.ViewDistanceScale=0.3", "foliage.DensityScale=0.1",
+            "r.MinScreenRadiusForLights=0.1", "r.LightMaxDrawDistanceScale=0.3", "r.LocalFogVolume=0", "r.VolumetricFog=0",
+            "r.BloomQuality=0", "r.Tonemapper.Quality=0", "r.SkyLightingQuality=0", "r.ParticleLODBias=3", "fx.Niagara.QualityLevel=0",
+            "r.Streaming.PoolSize=350", "r.Streaming.MipBias=1",
+        };
         File dir = new File(user, "C/Users/Player/AppData/Local/Galvan/Saved/Config/Windows");
         dir.mkdirs();
         StringBuilder b = new StringBuilder("[SystemSettings]\r\n");
         /* one line for each setting: a later list wins */
         java.util.LinkedHashMap<String, String> set = new java.util.LinkedHashMap<>();
-        for (String[] list : new String[][] { all, low ? lighter : null, mali != Gpu.NOT_MALI ? onMali : null, mali == Gpu.WEAK ? onSmall : null }) {
+        for (String[] list : new String[][] { all, low ? lighter : null, mali != Gpu.NOT_MALI ? onMali : null, mali == Gpu.WEAK ? onSmall : null, weakest ? least : null }) {
             if (list != null) for (String v : list) set.put(v.substring(0, v.indexOf('=')), v);
         }
         for (String v : set.values()) b.append(v).append("\r\n");
-        b.append("\r\n[/Script/WindowsTargetPlatform.WindowsTargetSettings]\r\nDefaultGraphicsRHI=DefaultGraphicsRHI_DX11\r\n" + (low ? "AudioMaxChannels=20\r\n" : ""));
+        b.append("\r\n[/Script/WindowsTargetPlatform.WindowsTargetSettings]\r\nDefaultGraphicsRHI=DefaultGraphicsRHI_DX11\r\n" + (low ? "AudioMaxChannels=" + (weakest ? 12 : 20) + "\r\n" : ""));
         try (FileOutputStream o = new FileOutputStream(new File(dir, "Engine.ini"))) {
             o.write(b.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
         } catch (java.io.IOException e) { Log.w("WDRecomp", "Engine.ini: " + e); }
@@ -484,6 +491,7 @@ public class WdActivity extends SDLActivity {
         String saveDir = (in != null && in.hasExtra("save_dir")) ? in.getStringExtra("save_dir") : Launcher.saveDir(this).getAbsolutePath();
         nativeSetenv("W64_SAVEDIR", saveDir);
 
+        final boolean weak = in != null && in.getBooleanExtra("weak", false);
         /* Graphics preset & FPS cap */
         String preset = (in != null && in.hasExtra("gfx_preset")) ? in.getStringExtra("gfx_preset") : prefs.getString(Launcher.PREF_PRESET, "balanced");
         int fpsCap = (in != null && in.hasExtra("fps_cap")) ? in.getIntExtra("fps_cap", Launcher.FPS_STEADY) : prefs.getInt(Launcher.PREF_FPS, Launcher.FPS_STEADY);
@@ -513,7 +521,9 @@ public class WdActivity extends SDLActivity {
             nativeSetenv("W64_LOOK_STEPS", "1");              /* a black picture: the log tells which step turned black (hp_look.cpp) */
             nativeSetenv("DXVK_ASYNC", "0");                  /* no step is left out while its program is still being made */
         }
-        writeEngineIni(new File(getArguments()[1]), preset, "540".equals(resMode), fpsCap, mali, fg != null);
+        writeEngineIni(new File(getArguments()[1]), preset, "540".equals(resMode), fpsCap, mali, fg != null, weak);
+        nativeSetenv("W64_WEAK", weak ? "1" : "0");
+        nativeSetenv("SE64_JIT_TSO", String.valueOf(in != null ? in.getIntExtra("memory", 3) : 3));
         String args = "-dx11 -nosplash -nomoviestartup";
         nativeSetenv("W64_ARGS", args);
         nativeSetenv("W64_FPS_CAP", String.valueOf(fpsCap));
