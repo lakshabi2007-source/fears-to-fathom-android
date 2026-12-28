@@ -14,6 +14,7 @@ typedef struct {
     int16_t lx, ly, rx, ry;
     uint16_t latched, reported;          /* see hold() */
     unsigned long down_frame[16];
+    unsigned long trig_frame[2]; uint8_t trig[2], trig_told[2];   /* the triggers, the same way */
 } pad_t;
 static pad_t g_pads[4];
 static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
@@ -29,6 +30,13 @@ static uint16_t hold(pad_t *p)
         if ((p->latched >> b & 1) && now >= p->down_frame[b] + 2) p->latched &= (uint16_t)~(1u << b);
     uint16_t r = p->buttons | p->latched;
     if (r != p->reported) { p->reported = r; p->packet++; }
+    return r;
+}
+static uint8_t hold_trigger(pad_t *p, int k, uint8_t now_at)
+{
+    if (p->trig[k] && hp_present_count() >= p->trig_frame[k] + 2) p->trig[k] = 0;
+    const uint8_t r = p->trig[k] > now_at ? p->trig[k] : now_at;
+    if (r != p->trig_told[k]) { p->trig_told[k] = r; p->packet++; }
     return r;
 }
 
@@ -48,6 +56,10 @@ void w64_xinput_set(int idx, int connected, uint16_t buttons, uint8_t lt, uint8_
         unsigned long now = hp_present_count();
         for (int b = 0; b < 16; b++) if (pressed >> b & 1) p->down_frame[b] = now;
         p->latched |= pressed;
+    }
+    if (hp_present_count()) {
+        const uint8_t to[2] = { lt, rt }, was[2] = { p->lt, p->rt };
+        for (int k = 0; k < 2; k++) if (to[k] >= 128 && was[k] < 128) { p->trig[k] = to[k]; p->trig_frame[k] = hp_present_count(); }
     }
     int newly_connected = (!p->connected && connected);
     p->connected = connected; p->buttons = buttons; p->lt = lt; p->rt = rt;
@@ -69,12 +81,13 @@ static void XInputGetState_(CPU *c)
     if (i > 3) RET(ERROR_DEVICE_NOT_CONNECTED);
     pthread_mutex_lock(&g_mu);
     uint16_t buttons = hold(&g_pads[i]);
+    const uint8_t lt = hold_trigger(&g_pads[i], 0, g_pads[i].lt), rt = hold_trigger(&g_pads[i], 1, g_pads[i].rt);
     pad_t p = g_pads[i];
     pthread_mutex_unlock(&g_mu);
     if (!p.connected) RET(ERROR_DEVICE_NOT_CONNECTED);
     { static int logged; if (!logged && i == 0) { logged = 1; w64_log("[xinput] pad 0 polled (connected=1)"); } }
     uint64_t s = A(1);
-    wr32(s, p.packet); wr16(s + 4, buttons); wr8(s + 6, p.lt); wr8(s + 7, p.rt);
+    wr32(s, p.packet); wr16(s + 4, buttons); wr8(s + 6, lt); wr8(s + 7, rt);
     wr16(s + 8, (uint16_t)p.lx); wr16(s + 10, (uint16_t)p.ly); wr16(s + 12, (uint16_t)p.rx); wr16(s + 14, (uint16_t)p.ry);
     RET(0);
 }

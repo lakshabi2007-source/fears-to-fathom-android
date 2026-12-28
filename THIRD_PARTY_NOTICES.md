@@ -86,5 +86,11 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 - **License**: GPL-3.0
 - **Usage**: The idea to go by the battery's temperature (`runtime/src/android_perf.c`, `steady.c`); no code.
 
+## `SilksongAndroid`
+- **Project**: <https://github.com/jakobkhansen/SilksongAndroid> (SilksongAndroid contributors)
+- **License**: MIT
+- **Usage**: The idea of the game mode settings (`android/app/src/main/res/xml/game_mode_config.xml`) and of keeping taps that are shorter
+  than a picture for the triggers too (`runtime/src/xinput.c`); no code.
+
 ## Game
 GALVAN is made by Haez. Ben 10 is a trademark of its owners. This is an independent, unofficial project.
