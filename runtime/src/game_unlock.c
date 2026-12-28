@@ -30,6 +30,8 @@ void w64_unlock_start(int others);                        /* others: also those 
 void w64_unlock_state(int out[3]);                        /* 0 nothing, 1 at work, 2 done, 3 not in the game yet, 4 did not work; unlocked; all */
 void w64_unlock_tick(CPU *c);                             /* user32.c: on the game's main thread */
 _Atomic int w64_unlock_waiting;
+void w64_crystals_start(void);                            /* the button MAX CRYSTALS */
+void w64_crystals_state(int out[3]);                      /* the same states; how many there are now; 0 */
 
 static int get(uint64_t at, void *to, size_t n)
 {
@@ -392,10 +394,73 @@ end:
     atomic_store(&g_state, result);
     return NULL;
 }
+/* ------------------------------------------------------------------ crystals */
+/* The game calls them Money: a number in its main object (500 at the start), which its rewards raise with "Increase Money". The button
+ * runs that function with what is missing to 9,999,999, so that the menus hear of it; only if nothing changes the number itself is set. */
+#ifndef CRYSTALS
+#define CRYSTALS 9999999ll
+#endif
+static _Atomic int g_cstate, g_cnow;
+static void *crystals_main(void *u)
+{
+    (void)u;
+    prctl(PR_SET_NAME, "IO-crystals", 0, 0, 0);
+    static const uint8_t is[] = { 0x40, 0x55, 0x56, 0x57, 0x41, 0x54, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57, 0x48, 0x81, 0xEC, 0x00 };
+    static const char *const kind[] = { "Int64Property", "IntProperty", "DoubleProperty", "FloatProperty" };
+    char b[128];
+    int result = 4;
+    if (g_nmods <= 0 || g_mods[0].base != 0x140000000ull || g_mods[0].size < 0x9f00000 || memcmp((void *)(uintptr_t)RUN_FUNCTION, is, sizeof is)) {
+        w64_log("[crystals] another version of the game");
+        goto end;
+    }
+    look();
+    const uint64_t cls = g_game ? g64(g_game + 0x10) : 0, var = cls ? variable(cls, "Money") : 0;
+    if (!cls) { result = 3; goto end; }
+    if (!var || strcmp(NM(g64(var + 8), b), "Int64Property") || g64(g64(g_game) + RUN_SLOT) != RUN_FUNCTION) { w64_log("[crystals] no such number in the game"); goto end; }
+    const uint64_t at = g_game + g32(var + 0x44);
+    const long long before = (long long)g64(at);
+    if (before < CRYSTALS) {
+        const uint64_t fn = function(cls, "Increase Money");
+        uint64_t in = 0;
+        int k = 0;
+        if (fn) tell_function(fn);
+        for (; fn && k < 4; k++) if ((in = parm(fn, NULL, kind[k], 0)) != 0) break;
+        uint8_t *p = in ? room_for(fn) : NULL;
+        if (p) {
+            const long long more = CRYSTALS - before;
+            uint8_t *to = p + g32(in + 0x44);
+            if (k == 0) memcpy(to, &more, 8);
+            else if (k == 1) { const int32_t v = (int32_t)more; memcpy(to, &v, 4); }
+            else if (k == 2) { const double v = (double)more; memcpy(to, &v, 8); }
+            else { const float v = (float)more; memcpy(to, &v, 4); }
+            w64_log("[crystals] the game's own way: %s", run(g_game, fn, p) ? "done" : "no answer");
+            usleep(300000);
+        }
+        if (alive(g_game) && (long long)g64(at) < CRYSTALS) {
+            w64_log("[crystals] now %lld: the number itself is set", (long long)g64(at));
+            __atomic_store_n((long long *)(uintptr_t)at, CRYSTALS, __ATOMIC_RELAXED);
+        }
+    }
+    const long long now = (long long)g64(at);
+    w64_log("[crystals] %lld -> %lld", before, now);
+    atomic_store(&g_cnow, now > 0x7fffffff ? 0x7fffffff : (int)now);
+    result = now >= CRYSTALS ? 2 : 4;
+end:
+    atomic_store(&g_cstate, result);
+    return NULL;
+}
+void w64_crystals_start(void)
+{
+    pthread_t t;
+    if (atomic_load(&g_state) == 1 || atomic_exchange(&g_cstate, 1) == 1) return;       /* (one at a time: they share g_job) */
+    if (pthread_create(&t, NULL, crystals_main, NULL)) atomic_store(&g_cstate, 4); else pthread_detach(t);
+}
+void w64_crystals_state(int out[3]) { out[0] = atomic_load(&g_cstate); out[1] = atomic_load(&g_cnow); out[2] = 0; }
+
 void w64_unlock_start(int others)
 {
     pthread_t t;
-    if (atomic_exchange(&g_state, 1) == 1) return;
+    if (atomic_load(&g_cstate) == 1 || atomic_exchange(&g_state, 1) == 1) return;
     atomic_store(&g_have, 0); atomic_store(&g_all, 0);
     if (pthread_create(&t, NULL, unlock_main, others ? (void *)1 : NULL)) atomic_store(&g_state, 4); else pthread_detach(t);
 }

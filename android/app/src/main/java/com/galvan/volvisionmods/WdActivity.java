@@ -276,6 +276,19 @@ public class WdActivity extends SDLActivity {
         }
         unlock(1);
     }
+    /** 9,999,999 crystals, for the powers and aliens in the game's menu */
+    void crystals() {
+        if (nativeUnlock(4)[0] == 1) return;
+        nativeUnlock(3);
+        bootHandler.postDelayed(this::crystalsLook, 500);
+    }
+    private void crystalsLook() {
+        if (isFinishing() || isDestroyed()) return;
+        int[] s = nativeUnlock(4);
+        if (s[0] == 1) { bootHandler.postDelayed(this::crystalsLook, 500); return; }
+        if (s[0] == 0) { say(Words.t("Please wait…")); return; }
+        say(s[0] == 2 ? Words.t("Crystals: %s", String.format(java.util.Locale.US, "%,d", s[1])) : s[0] == 3 ? Words.t("Go into the city first, then tap it again") : Words.t("That did not work. Please share the log"));
+    }
     private boolean others;
     private void unlock(int what) {
         nativeUnlock(what);

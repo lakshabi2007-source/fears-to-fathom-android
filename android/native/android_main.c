@@ -383,12 +383,15 @@ JNIEXPORT void JNICALL Java_com_galvan_volvisionmods_WdActivity_nativeType(JNIEn
 /* game_unlock.c: the game's own command "Unlock All" */
 void w64_unlock_start(int others);
 void w64_unlock_state(int out[3]);
+void w64_crystals_start(void);
+void w64_crystals_state(int out[3]);
 JNIEXPORT jintArray JNICALL Java_com_galvan_volvisionmods_WdActivity_nativeUnlock(JNIEnv *env, jclass cls, jint what)
 {
     (void)cls;
     int v[3];
-    if (what > 0) w64_unlock_start(what > 1);
-    w64_unlock_state(v);
+    if (what == 3) w64_crystals_start();                  /* 3: crystals, 4: only tell about them */
+    else if (what == 1 || what == 2) w64_unlock_start(what > 1);
+    if (what > 2) w64_crystals_state(v); else w64_unlock_state(v);
     const jint j[3] = { v[0], v[1], v[2] };
     jintArray out = (*env)->NewIntArray(env, 3);
     if (out) (*env)->SetIntArrayRegion(env, out, 0, 3, j);

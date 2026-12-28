@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.3.16
+
+- "Max crystals": a touch button that raises the crystals to 9,999,999 with the game's own function for rewards. Powers and aliens in the
+  game's menu are bought with them.
+
 ## v0.3.15
 
 - GAME MENU: a touch button for the game's own menu (map, Omnitrix, characters, missions, collectables), which the PC has on the G key.
