@@ -257,9 +257,9 @@ static void prime_or_not(void) {
 struct sched_ext_ { uint32_t size, policy; uint64_t flags; int32_t nice; uint32_t priority; uint64_t runtime, deadline, period; uint32_t least, most; };
 static volatile sig_atomic_t not_allowed;
 static void on_sigsys(int n) { (void)n; not_allowed = 1; }
-static int worth(int32_t tid, uint32_t most) {
+static int worth(int32_t tid, uint32_t most) {             /* (274: sched_setattr on ARM64) */
     struct sched_ext_ a = { .size = 56, .flags = 0x08 | 0x10 | 0x40, .most = most };     /* keep policy, keep the rest, only the most */
-    return syscall(SYS_sched_setattr, tid, &a, 0) == 0 ? 0 : errno;
+    return syscall(274, tid, &a, 0) == 0 ? 0 : errno;
 }
 static int ease_on = -1, ease_now;
 static void ease_look(void) {
