@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.3.22
+
+- The city: the traffic's timers no longer run several times in a picture when the phone is slow; scripts that only look around do it a few times a second.
+- Low: two of three traffic cars are parked out of sight, a crowd has 3 people instead of 8.
+- Quick taps on ATTACK 2 and RUN are not lost at a low frame rate. Android's game modes are supported (ideas: SilksongAndroid).
+- The app's own search for cars in 0.3.20 and 0.3.21 went on for minutes and took up to a sixth of a core: gone.
+
 ## v0.3.21
 
 - The app knows the battery's temperature: from 41 degrees on it goes to 30 pictures a second shown at 60 before the phone slows itself down, and does not try for more until it is cooler (idea: WWE2K14-Android by UnknuwProjects).

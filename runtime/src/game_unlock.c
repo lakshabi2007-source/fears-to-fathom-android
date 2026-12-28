@@ -83,11 +83,25 @@ static uint64_t variable(uint64_t cls, const char *name)
 /* ------------------------------------------------------------------ one call on the game's main thread */
 static struct { uint64_t obj, fn; uint8_t *parms; uint64_t list, list_is, at; size_t n; } g_job;   /* at: goes into the parameters and back */
 static _Atomic int g_done;
+typedef struct { uint64_t obj, fn; uint8_t *parms; } call_t;
+static struct { call_t *c; int n; } g_more;               /* or several, one after the other */
 void w64_unlock_tick(CPU *c)
 {
     if (atomic_load_explicit(&w64_unlock_waiting, memory_order_acquire) != 1) return;
     atomic_store(&w64_unlock_waiting, 0);
     int ok = 0;
+    if (g_more.n) {
+        const uint64_t r[4] = { c->rcx, c->rdx, c->r8, c->r9 };
+        for (int i = 0; i < g_more.n; i++) {
+            const call_t *m = &g_more.c[i];
+            const uint64_t run = alive(m->obj) && alive(m->fn) ? g64(g64(m->obj) + RUN_SLOT) : 0;
+            if (run >= 0x140001000ull && run < 0x147255000ull) w64_call(c, run, 3, m->obj, m->fn, (uint64_t)(uintptr_t)m->parms);
+        }
+        c->rcx = r[0]; c->rdx = r[1]; c->r8 = r[2]; c->r9 = r[3];
+        g_more.n = 0;
+        atomic_store_explicit(&g_done, 1, memory_order_release);
+        return;
+    }
     const uint64_t run = alive(g_job.obj) && alive(g_job.fn) ? g64(g64(g_job.obj) + RUN_SLOT) : 0;
     if (g_job.at && g64(g_job.list) != g_job.list_is) { }                                          /* the list has moved: not now */
     else if (run >= 0x140001000ull && run < 0x147255000ull) {
@@ -102,12 +116,24 @@ void w64_unlock_tick(CPU *c)
 }
 /* Runs it and waits for the end. The parameters stay (they are never freed: the game may still hold something out of them). */
 static int run_one(uint64_t obj, uint64_t fn, uint8_t *parms, uint64_t list, uint64_t list_is, uint64_t at, size_t n);
+static pthread_mutex_t g_one = PTHREAD_MUTEX_INITIALIZER;   /* (the menu's thread asks too) */
 static int run_with(uint64_t obj, uint64_t fn, uint8_t *parms, uint64_t list, uint64_t list_is, uint64_t at, size_t n)
 {
-    static pthread_mutex_t one = PTHREAD_MUTEX_INITIALIZER;                                         /* (the menu's thread asks too) */
-    pthread_mutex_lock(&one);
+    pthread_mutex_lock(&g_one);
     const int ok = run_one(obj, fn, parms, list, list_is, at, n);
-    pthread_mutex_unlock(&one);
+    pthread_mutex_unlock(&g_one);
+    return ok;
+}
+static int run_many(call_t *c, int n)                     /* a few in each picture, so that none takes long */
+{
+    int ok = 1;
+    for (int i = 0; ok && i < n; i += 8) {
+        pthread_mutex_lock(&g_one);
+        g_more.c = c + i; g_more.n = n - i < 8 ? n - i : 8;
+        ok = run_one(0, 0, NULL, 0, 0, 0, 0);
+        g_more.n = 0;
+        pthread_mutex_unlock(&g_one);
+    }
     return ok;
 }
 static int run_one(uint64_t obj, uint64_t fn, uint8_t *parms, uint64_t list, uint64_t list_is, uint64_t at, size_t n)
@@ -685,32 +711,216 @@ static int find_pictures(void)
     for (int i = 0; i < n; i++) if (!(g32(found[i] + 8) & 0x10)) smaller(found[i]);
     return n;
 }
-/* Low: the streets may have 15 cars that drive themselves, each with its own physics and script on the main thread, the one that is
- * full. The game has a setting for it; as long as it is what the game came with, it is set to 5, the way the game's options do it. */
-static int fewer_cars(void)
+/* ------------------------------------------------------------------ the city */
+/* What the main thread, the one that is full, spends its time on in the streets (0.3.21's log, "[scripts]"): the traffic, cars with
+ * real physics whose script "Drive" runs on a timer, so that with fewer pictures a second it runs several times in each; walking
+ * people, 8 to each path; and small scripts that look around in every picture. So:
+ *  - a timer of the traffic runs once in a picture at most;
+ *  - the small scripts look around a few times a second;
+ *  - Low: two of three cars are parked: hidden, no collision, no physics, no ticks, no timer. They still exist, so that no script
+ *    misses them. A path has 3 people instead of 8, the others are put away the same way.
+ * Looked through every 10 s, on this thread; the game's own functions do it, on the main thread. */
+enum { K_NONE = 1, K_CAR, K_DRIVE, K_OBSTACLE, K_PATH, K_CROWD, K_SKY, K_NEAR, K_DATA, K_TIMER, K_KINDS };
+static struct { uint64_t cls; int n; uint8_t kind; } g_cls[16384];
+typedef struct { uint64_t o; int kind; } thing_t;
+static int kind_of(uint64_t cls)
 {
     char b[128];
-    uint64_t game = 0, data = 0;
-    const uint32_t num = g32(UNLOCK_OBJECTS + 0x14);
-    if (num < 1000 || num > 8000000) return 0;
-    for (uint32_t i = 0; i < num && !(game && data); i++) {
-        const uint64_t o = object(i), k = o ? g64(o + 0x10) : 0;
-        if (!k || (g32(o + 8) & 0x10)) continue;
-        NM(k + 0x18, b);
-        if (!strcmp(b, "Galvan_GameInstance_C")) game = o;
-        else if (!strcmp(b, "Galvan_GameData_C")) data = o;
+    for (int up = 0; cls && up < 12; up++, cls = g64(cls + 0x40)) {
+        NM(cls + 0x18, b);
+        if (!strcmp(b, "Actor") || !strcmp(b, "ActorComponent")) break;
+        if (!strcmp(b, "BP_Traffic_car_parent_C")) return K_CAR;
+        if (!strcmp(b, "BP_Traffic_Car_Component_C")) return K_DRIVE;
+        if (!strcmp(b, "BP_Traffic_obstacle_Component_C")) return K_OBSTACLE;
+        if (!strncmp(b, "BP_Traffic_path", 15)) return K_PATH;
+        if (!strcmp(b, "BP_SplineCrowd_C")) return K_CROWD;
+        if (!strcmp(b, "UDS_PlayerOcclusion_C")) return K_SKY;
+        if (!strcmp(b, "BPC_PlayerDistance_C") || !strcmp(b, "BPC_Wind_C")) return K_NEAR;
+        if (!strcmp(b, "Galvan_GameData_C")) return K_DATA;
+        if (!strcmp(b, "KismetSystemLibrary")) return K_TIMER;
     }
-    const uint64_t v = data ? variable(g64(data + 0x10), "MaxAICars") : 0;
-    if (!game || !v) return 0;
-    const uint64_t at = data + g32(v + 0x44);
-    if (g32(at) != 15) return 0;
-    const uint64_t fn = function(g64(game + 0x10), "Change Max AI Cars"), q = fn ? parm(fn, NULL, "IntProperty", 0) : 0;
-    uint8_t *p = q ? room_for(fn) : NULL;
-    const uint32_t few = 5;
-    if (p) { memcpy(p + g32(q + 0x44), &few, 4); run(game, fn, p); }
-    if (g32(at) != few && alive(data)) *(uint32_t *)(uintptr_t)at = few;
-    w64_log("[cars] at most 15 -> %u%s", g32(at), p ? "" : " (written)");
-    return 1;
+    return K_NONE;
+}
+/* every object that is one of those, and with "of": every component of these actors. A thousand at a time. */
+static int walk(thing_t *to, int cap, const uint64_t *of, int ofs)
+{
+    enum { N = 500 };
+    static struct { uint64_t o, x[2]; } item[N];
+    static struct { uint32_t flags, i; uint64_t cls, name, outer; } h[N];
+    static struct iovec r[N];
+    const uint32_t num = g32(UNLOCK_OBJECTS + 0x14);
+    int n = 0;
+    if (num < 1000 || num > 8000000) return 0;
+    for (size_t i = 0; i < sizeof g_cls / sizeof *g_cls; i++) g_cls[i].n = 0;
+    for (uint32_t i = 0; i < num;) {
+        uint32_t m = num - i < N ? num - i : N, c = 0;
+        if ((i & 0xFFFF) + m > 0x10000) m = 0x10000 - (i & 0xFFFF);
+        const uint64_t chunk = g64(g64(UNLOCK_OBJECTS) + 8 * (uint64_t)(i >> 16));
+        const int have = chunk && get(chunk + 24 * (uint64_t)(i & 0xFFFF), item, 24 * (size_t)m);
+        i += m;
+        if (!have) continue;
+        for (uint32_t j = 0; j < m; j++) if (item[j].o > 0x10000) { item[c].o = item[j].o; r[c].iov_base = (void *)(uintptr_t)(item[j].o + 8); r[c++].iov_len = sizeof *h; }
+        for (uint32_t at = 0; at < c;) {
+            struct iovec l = { h + at, sizeof *h * (size_t)(c - at) };
+            const long got = syscall(SYS_process_vm_readv, getpid(), &l, 1UL, r + at, (unsigned long)(c - at), 0UL);
+            const uint32_t good = got > 0 ? (uint32_t)((size_t)got / sizeof *h) : 0;
+            for (uint32_t j = at; j < at + good; j++) {
+                if (h[j].flags & 0x30) {                  /* a class's own copy, a template */
+                    if (h[j].flags & 0x10) { char b[128]; if (n < cap && !strcmp(NM(item[j].o + 0x18, b), "Default__KismetSystemLibrary")) to[n++] = (thing_t){ item[j].o, K_TIMER }; }
+                    continue;
+                }
+                uint32_t q = (uint32_t)(h[j].cls >> 4) * 2654435761u >> 18;
+                int tries = 0;
+                while (g_cls[q].cls && g_cls[q].cls != h[j].cls && tries++ < 200) q = (q + 1) & 16383;
+                if (g_cls[q].cls && g_cls[q].cls != h[j].cls) continue;
+                if (!g_cls[q].cls) { g_cls[q].kind = (uint8_t)kind_of(h[j].cls); g_cls[q].cls = h[j].cls; }
+                g_cls[q].n++;
+                if (of) { for (int k = 0; k < ofs; k++) if (h[j].outer == of[k] && n < cap) { to[n++] = (thing_t){ item[j].o, 0 }; break; } }
+                else if (g_cls[q].kind != K_NONE && n < cap) to[n++] = (thing_t){ item[j].o, g_cls[q].kind };
+            }
+            at += good;
+            if (at < c) at++;
+        }
+    }
+    return n;
+}
+static void tell_world(void)                              /* what there is most of */
+{
+    char b[128], line[2600];
+    int k = 0;
+    line[0] = 0;
+    static uint8_t told[16384];
+    memset(told, 0, sizeof told);
+    for (int t = 0; t < 60; t++) {
+        int m = -1;
+        for (int i = 0; i < 16384; i++) if (g_cls[i].n > 2 && !told[i] && (m < 0 || g_cls[i].n > g_cls[m].n)) m = i;
+        if (m < 0) break;
+        told[m] = 1;
+        NM(g_cls[m].cls + 0x18, b);
+        const size_t e = strlen(b);
+        if (!(e > 2 && !strcmp(b + e - 2, "_C")) && !strstr(b, "Component")) { t--; continue; }
+        if (k < (int)sizeof line - 150) k += snprintf(line + k, sizeof line - (size_t)k, " %s %d;", b, g_cls[m].n);
+    }
+    w64_log("[world] what there is most of:%s", line);
+}
+/* one call of a function that takes at most one number or yes/no */
+static int add_call(call_t *c, int n, int cap, uint64_t o, const char *name, const char *kind, const void *v, size_t size)
+{
+    const uint64_t fn = function(g64(o + 0x10), name), q = fn && kind ? parm(fn, NULL, kind, 0) : 0;
+    if (!fn || (kind && !q) || n >= cap) return n;
+    uint8_t *p = room_for(fn);
+    if (!p) return n;
+    if (q) memcpy(p + g32(q + 0x44), v, size);
+    c[n] = (call_t){ o, fn, p };
+    return n + 1;
+}
+/* A looping timer that calls "name" in that object: when there is one, the same again, but once in a picture at most and not more often
+ * than "least". Tells how it was, a few times. */
+static void calm_timer(uint64_t lib, uint64_t o, const char *name, float least)
+{
+    static uint16_t text[6][64]; static const char *of[6]; static int told[6];
+    char b[128];
+    int t = 0;
+    while (t < 6 && of[t] && strcmp(of[t], name)) t++;
+    if (t == 6) return;
+    if (!of[t]) { of[t] = name; for (int i = 0; name[i] && i < 63; i++) text[t][i] = (uint16_t)name[i]; }
+    const struct { const uint16_t *s; int32_t n, max; } str = { text[t], (int32_t)strlen(name) + 1, (int32_t)strlen(name) + 1 };
+    float v[2] = { 0, 0 };
+    for (int k = 0; k < 2; k++) {
+        const uint64_t fn = function(g64(lib + 0x10), k ? "K2_GetTimerRemainingTime" : "K2_GetTimerElapsedTime");
+        uint8_t *p = fn ? room_for(fn) : NULL;
+        uint64_t q = fn ? g64(fn + 0x50) : 0;
+        if (!p || !set_parm(fn, p, "Object", &o, 8) || !set_parm(fn, p, "FunctionName", &str, 16) || !run(lib, fn, p)) return;
+        for (int i = 0; q && i < 12; i++, q = g64(q + 0x18)) if (g32(q + 0x38) & P_RET) memcpy(&v[k], p + g32(q + 0x44), 4);
+        free(p);
+    }
+    if (!(v[0] >= 0) || !(v[1] >= 0) || v[0] + v[1] < 0.0005f || v[0] + v[1] > 5.0f) { if (told[t]++ < 2) w64_log("[city] %s.%s: no timer (%g, %g)", NM(g64(o + 0x10) + 0x18, b), name, (double)v[0], (double)v[1]); return; }
+    const float was = v[0] + v[1], now = was > least ? was : least, none = 0;
+    const uint8_t yes = 1;
+    const uint64_t fn = function(g64(lib + 0x10), "K2_SetTimer");
+    uint8_t *p = fn ? room_for(fn) : NULL;
+    if (!p || !set_parm(fn, p, "Object", &o, 8) || !set_parm(fn, p, "FunctionName", &str, 16) || !set_parm(fn, p, "Time", &now, 4) ||
+        !set_parm(fn, p, "bLooping", &yes, 1) || !set_parm(fn, p, "bMaxOncePerFrame", &yes, 1)) return;
+    set_parm(fn, p, "InitialStartDelay", &none, 4);
+    run(lib, fn, p);
+    free(p);
+    if (told[t]++ < 2) w64_log("[city] %s.%s: every %.1f ms -> %.1f, once in a picture at most", NM(g64(o + 0x10) + 0x18, b), name, (double)was * 1000, (double)now * 1000);
+}
+static int is_in(uint64_t *l, int n, uint64_t o) { for (int i = 0; i < n; i++) if (l[i] == o) return 1; return 0; }
+static void city(int low)
+{
+    enum { CAP = 6000, CALLS = 4000 };
+    static thing_t t[CAP], part[CAP];
+    static call_t c[CALLS];
+    static uint64_t known[4096], away[600];
+    static int nk, cars, worlds, sums[4];
+    static const float half = 0.5f, quarter = 0.25f;
+    static const uint8_t yes = 1, no = 0;
+    char b[128];
+    uint64_t lib = 0;
+    int n = walk(t, CAP, NULL, 0), nc = 0, na = 0, seen = 0, fresh = 0;
+    for (int i = 0; i < n; i++) { if (t[i].kind == K_TIMER) lib = t[i].o; seen += t[i].kind == K_CAR || t[i].kind == K_CROWD; }
+    if (nk > 3000) nk = 0;
+    if (seen && worlds < 2 && (worlds == 0 || nk > 0)) { worlds++; tell_world(); }
+    for (int i = 0; i < n; i++) {
+        const uint64_t o = t[i].o;
+        if (t[i].kind == K_DATA) {
+            const uint64_t v = low ? variable(g64(o + 0x10), "MaxAICars") : 0;
+            if (v && g32(o + g32(v + 0x44)) == 15 && !is_in(known, nk, o)) { *(uint32_t *)(uintptr_t)(o + g32(v + 0x44)) = 5; w64_log("[city] at most 15 cars of the other kind -> 5"); }
+        }
+        if (t[i].kind == K_TIMER || is_in(known, nk, o) || nk >= 4096) continue;
+        known[nk++] = o;
+        fresh++;
+        switch (t[i].kind) {
+        case K_CAR: if (low && cars++ % 3 && na < 600) { away[na++] = o; sums[0]++; } else sums[1]++; break;
+        case K_SKY: nc = add_call(c, nc, CALLS, o, "SetComponentTickInterval", "FloatProperty", &half, 4); break;
+        case K_NEAR: nc = add_call(c, nc, CALLS, o, "SetComponentTickInterval", "FloatProperty", &quarter, 4); break;
+        case K_CROWD: {
+            const uint64_t k = g64(o + 0x10), all = variable(k, "TotalSpawns"), list = variable(k, "NPCList");
+            if (!low || !all || !list) break;
+            const uint64_t at = o + g32(list + 0x44), d = g64(at);
+            const int have = (int)g32(at + 8);
+            if ((int)g32(o + g32(all + 0x44)) > 3) *(uint32_t *)(uintptr_t)(o + g32(all + 0x44)) = 3;
+            if (have <= 3 || have > 200 || !d) { if (!have) nk--; break; }       /* (none yet: again next time) */
+            for (int j = 3; j < have && na < 600; j++) { const uint64_t p = g64(d + 8 * (uint64_t)j); if (p) { away[na++] = p; sums[2]++; } }
+            *(uint32_t *)(uintptr_t)(at + 8) = 3;
+            break; }
+        }
+    }
+    /* the cars that drive, and what belongs to them */
+    if (lib) for (int i = 0; i < n; i++) {
+        const uint64_t o = t[i].o;
+        if (t[i].kind != K_DRIVE && t[i].kind != K_OBSTACLE && t[i].kind != K_PATH) continue;
+        static uint64_t calm[1024]; static int nm;
+        if (is_in(calm, nm, o)) continue;
+        if (nm == 1024) nm = 0;
+        calm[nm++] = o;
+        if (is_in(away, na, g64(o + 0x20))) {             /* it will be parked: no timer at all */
+            static const uint16_t drive[] = { 'D', 'r', 'i', 'v', 'e', 0 };
+            const struct { const uint16_t *s; int32_t n, max; } str = { drive, 6, 6 };
+            const uint64_t fn = t[i].kind == K_DRIVE ? function(g64(lib + 0x10), "K2_ClearTimer") : 0;
+            uint8_t *p = fn ? room_for(fn) : NULL;
+            if (p && nc < CALLS && set_parm(fn, p, "Object", &o, 8) && set_parm(fn, p, "FunctionName", &str, 16)) c[nc++] = (call_t){ lib, fn, p };
+        } else if (t[i].kind == K_DRIVE) calm_timer(lib, o, "Drive", 0);
+        else if (t[i].kind == K_OBSTACLE) calm_timer(lib, o, "Set Distance on road", 0.2f);
+        else calm_timer(lib, o, "Sort objects order array event", 0.5f);
+    }
+    if (na) {
+        const int np = walk(part, CAP, away, na);
+        for (int i = 0; i < np; i++) {
+            nc = add_call(c, nc, CALLS, part[i].o, "SetSimulatePhysics", "BoolProperty", &no, 1);
+            nc = add_call(c, nc, CALLS, part[i].o, "SetComponentTickEnabled", "BoolProperty", &no, 1);
+        }
+        for (int i = 0; i < na; i++) {
+            nc = add_call(c, nc, CALLS, away[i], "SetActorTickEnabled", "BoolProperty", &no, 1);
+            nc = add_call(c, nc, CALLS, away[i], "SetActorEnableCollision", "BoolProperty", &no, 1);
+            nc = add_call(c, nc, CALLS, away[i], "SetActorHiddenInGame", "BoolProperty", &yes, 1);
+        }
+        sums[3] += np;
+    }
+    const int ok = nc ? run_many(c, nc) : 1;
+    for (int i = 0; i < nc && ok; i++) free(c[i].parms);
+    if (fresh) w64_log("[city] %d new things; cars: %d parked, %d drive; people put away: %d; %d calls%s%s", fresh, sums[0], sums[1], sums[2], nc, ok ? "" : ", no answer", lib ? "" : ", no timers");
 }
 static void *menu_main(void *u)
 {
@@ -721,12 +931,12 @@ static void *menu_main(void *u)
     sleep(20);
     const char *pre = getenv("W64_GFX_PRESET");
     const int low = pre && !strcmp(pre, "low");
-    int set = 0;
+    const char *all = getenv("W64_CITY");
     for (int open = 0, turn = 0;; usleep(200000)) {
-        if (low && set < 3 && turn++ % 75 == 0 && turn < 3000) set += fewer_cars();
+        if (!(all && *all == '0') && !w64_user32_cursor_shown() && turn++ % 50 == 0) city(low);
         if (!w64_user32_cursor_shown()) { open = 0; continue; }
         open++;
-        if (open == 1 || open == 3 || open == 6 || open == 12 || open % 25 == 0) find_pictures();
+        if (open == 1 || open == 3 || open == 6 || open == 12 || open % 75 == 0) find_pictures();
     }
     return NULL;
 }
