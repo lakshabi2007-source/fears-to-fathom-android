@@ -68,6 +68,25 @@ html,body{width:100%;height:100%;background:#000;overflow:hidden;font-family:Fir
 #updbtn{display:flex;gap:12px;margin-top:12px}
 #updbtn div{flex:1;height:50px;text-align:center;font:400 20px/48px Anton;letter-spacing:2px;border:2px solid #7dff3a}
 #updbtn div.sel{background:linear-gradient(#e4ff5a,#7dff3a);color:#052408}
+/* Report a problem */
+#rep{inset:-300px;display:none;align-items:center;justify-content:center;z-index:9;background:#010801d0}
+#rp{width:720px;background:linear-gradient(160deg,#0f3d17f8,#041507fc);padding:20px 28px 22px;clip-path:polygon(26px 0,100% 0,100% calc(100% - 26px),calc(100% - 26px) 100%,0 100%,0 26px);animation:pop .2s ease-out both}
+#rp h2{font:400 28px Anton;letter-spacing:3px;color:#e4ff5a;margin:0 0 12px}
+.rf{display:flex;align-items:center;gap:12px;min-height:44px;background:#ffffff14;border:2px solid transparent;padding:0 14px;margin-bottom:7px}
+.rf b{width:130px;flex:none;font:700 13px Fira;letter-spacing:2px;color:#b9f5a8}
+.rf span,.rf input{flex:1;min-width:0;font:700 14px Fira;letter-spacing:1px;color:#fff;background:none;border:0;outline:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rf.ok{border-color:#7dff3a66}.rf.no{border-color:#ff7a4a}
+#rpic{cursor:pointer;text-decoration:underline;text-decoration-color:#7dff3a}
+#rtext{width:100%;height:78px;resize:none;background:#ffffff14;border:2px solid transparent;color:#fff;font:500 14px/1.4 Fira;padding:8px 14px;outline:0;user-select:text;-webkit-user-select:text}
+#rcpu{user-select:text;-webkit-user-select:text}
+#rtext:focus,.rf input:focus{border-color:#e4ff5a}
+#rerr{min-height:20px;margin:6px 0 2px;font:700 13px Fira;color:#ffb08a}
+#rbtn{display:flex;gap:12px;margin-top:6px}
+#rbtn div{flex:1;height:48px;text-align:center;font:400 20px/46px Anton;letter-spacing:2px;border:2px solid #7dff3a}
+#rbtn div:first-child{background:linear-gradient(#e4ff5a,#7dff3a);color:#052408}
+#rthanks{display:none;font:500 17px/1.5 Fira;color:#eaffdf;padding:18px 4px 10px}
+#rthanks small{display:block;margin-top:10px;font-size:13px;color:#a8e0b0}
+.rtl #rp{direction:rtl}
 </style></head><body>
 <div id="bg"></div><div id="vig"></div>
 <div id="stage">
@@ -79,6 +98,13 @@ html,body{width:100%;height:100%;background:#000;overflow:hidden;font-family:Fir
 <div id="tabs" class="a"></div>
 <div id="ft" class="a"><span data-t>ANDROID PORT MADE BY SHADOW XAVIER</span><span id="stat">DATA — · — · —</span><span data-t>Ⓐ SELECT · Ⓑ BACK</span></div>
 <div id="panelwrap" class="a"><div id="panel"><h2 id="ph"></h2><div id="rows"></div><div id="hint" data-t>TAP A ROW · Ⓑ CLOSE</div></div></div>
+<div id="rep" class="a"><div id="rp"><h2 id="rh" data-t>REPORT A PROBLEM</h2>
+<div id="rform"><div class="rf" id="rf1"><b data-t>Processor</b><input id="rcpu" maxlength="120"></div>
+<div class="rf" id="rf2"><b data-t>Log</b><span id="rlog"></span></div>
+<div class="rf" id="rf3"><b data-t>Picture</b><span id="rpic"></span></div>
+<textarea id="rtext" maxlength="2000"></textarea><div id="rerr"></div></div>
+<div id="rthanks"></div>
+<div id="rbtn"><div id="rsend" data-t>SEND</div><div id="rclose" data-t>CLOSE</div></div></div></div>
 <div id="upd" class="a"><div id="tk"><div id="stub"><small id="us">NEW VERSION</small><div><b id="uv"></b></div><i id="uz"></i></div>
 <div id="card"><h3 id="ch">WHAT'S NEW</h3><div id="news"></div><div id="updbar"><div></div><span></span></div><div id="updbtn"></div></div></div></div>
 </div>
@@ -110,7 +136,7 @@ var PANELS={
  gfx:{t:"GRAPHICS",rows:function(){return[["Low-end phone",S.weak,function(){cyc('weak')}],["Resolution",S.res,function(){cyc('res')}],["Quality preset",S.preset,function(){cyc('preset')}],["Frame rate",S.fps,function(){cyc('fps')}],["Frame generation",S.fg,function(){cyc('fg')}],["FPS meter",S.meter,function(){cyc('meter')}],["Vulkan driver",S.driver,function(){cyc('driver')}],["Import custom driver","",function(){Android.importDriver();closeP()}]]}},
  ctl:{t:"CONTROLS",rows:function(){return[["Touch controls",S.touch,function(){cyc('touch')}],["Language",LANGS.filter(function(x){return x[0]==S.lang})[0][1],function(){openP('lang')}]]}},
  lang:{t:"Language",rows:function(){return LANGS.map(function(l){return[l[1],l[0]==S.lang?"✓":"",function(){closeP();Android.language(l[0])}]})}},
- logs:{t:"LOGS",rows:function(){return[["Copy log","",function(){Android.copyLog();closeP()}],["Export log to file","",function(){Android.exportLog();closeP()}],["Save the game's texts","",function(){Android.exportTexts();closeP()}],["Clear shader cache",S.cache,function(){Android.clearCache()}]]}},
+ logs:{t:"LOGS",rows:function(){return[["Copy log","",function(){Android.copyLog();closeP()}],["Export log to file","",function(){Android.exportLog();closeP()}],["Save the game's texts","",function(){Android.exportTexts();closeP()}],["Clear shader cache",S.cache,function(){Android.clearCache()}],["Report a problem","",function(){openR()}]]}},
  upd:{t:"UPDATES",rows:function(){return[["Check for updates","V"+S.ver,function(){onStatus(t("Looking for updates…"));Android.checkUpdate();closeP()}],["Website","VOLVISIONMODS.COM",function(){Android.openUrl("https://volvisionmods.com")}]]}}
 };
 function cyc(k){try{setState(JSON.parse(Android.cycle(k)))}catch(e){}}
@@ -123,7 +149,7 @@ function drawPanel(){$('panel').className=panel==PANELS.lang?'two':'';$('ph').te
 function act(i){
  if(i==0){if(S.found&&!busy)Android.play();else if(S.found)onStatus(t("Please wait…"));else if(!busy)Android.findGame()}
  else if(i==1)openP('files');else if(i==2)openP('gfx');else if(i==3)openP('ctl');else if(i==4)openP('logs');else if(i==5)openP('upd')}
-$('lang').addEventListener('click',function(){if(!panel&&!U)openP('lang')});
+$('lang').addEventListener('click',function(){if(!panel&&!U&&!R)openP('lang')});
 /* the update pop-up. U: null, or {mode, version, notes, size, sel, busy} */
 var U=null;
 function md(s0){var h='';String(s0).split(/\r?\n/).forEach(function(l){l=l.trim();if(!l)return;
@@ -146,7 +172,27 @@ function closeU(more){U=null;$('upd').style.display='none';if(later&&!more){var 
 function onUpdateProgress(p,s){if(!U){onStatus(s);return}
  $('updbar').style.visibility='visible';$('updbar').children[1].textContent=s;if(p>=0)$('updbar').firstChild.style.width=p+'%';
  if(p<0){$('updbar').firstChild.style.width=0;U.busy=false;drawU()}}
+/* Report a problem: the processor and the log are filled in by themselves, the player picks a picture */
+var R=null;
+function openR(){closeP();var i={};try{i=JSON.parse(Android.reportInfo())}catch(e){}
+ R={logKb:i.logKb||0,pic:'',done:false,busy:false};$('rcpu').value=i.cpu||'';$('rtext').value='';$('rtext').placeholder=t('Your issue: what went wrong, and where in the game?');
+ $('rerr').textContent='';$('rep').style.display='flex';drawR()}
+function drawR(){if(!R)return;$('rform').style.display=R.done?'none':'block';$('rthanks').style.display=R.done?'block':'none';$('rsend').style.display=R.done?'none':'block';
+ $('rlog').textContent=R.logKb>0?t('Attached')+' · '+R.logKb+' KB ✓':t('Play the game once first');$('rf2').className='rf '+(R.logKb>0?'ok':'no');
+ $('rpic').textContent=R.pic?R.pic+' ✓':t('Tap to add a picture');$('rf3').className='rf '+(R.pic?'ok':'');
+ $('rf1').className='rf '+($('rcpu').value.trim()?'ok':'');$('rsend').style.opacity=R.busy?.5:1}
+function closeR(){R=null;$('rep').style.display='none';document.activeElement&&document.activeElement.blur()}
+function sendR(){if(!R||R.busy||R.done)return;var miss=[];if(!$('rcpu').value.trim())miss.push(t('Processor'));if(!(R.logKb>0))miss.push(t('Log'));if(!R.pic)miss.push(t('Picture'));
+ drawR();if(miss.length){$('rerr').textContent=t('The report is not complete. Missing: %s').replace('%s',miss.join(', '));if(!R.pic)$('rf3').className='rf no';if(!$('rcpu').value.trim())$('rf1').className='rf no';return}
+ $('rerr').textContent='';R.busy=true;drawR();Android.reportSend($('rcpu').value.trim(),$('rtext').value)}
+function onReportPicture(n){if(R){R.pic=n;$('rerr').textContent='';drawR()}}
+function onReportSent(){if(!R)return;R.busy=false;R.done=true;$('rthanks').innerHTML=esc(t("Thank you for submitting your problems. We'll try to fix it in our next update asap."))+'<small>'+esc(t('Your mail app is open with everything in it. Press send there if you have not yet.'))+'</small>';drawR()}
+function onReportError(s){if(!R)return;R.busy=false;$('rerr').textContent=s;drawR()}
+$('rpic').addEventListener('click',function(){if(R&&!R.done)Android.reportPicture()});
+$('rsend').addEventListener('click',sendR);$('rclose').addEventListener('click',closeR);
+$('rcpu').addEventListener('input',drawR);
 function nav(k){
+ if(R){if(k=='back')closeR();return}
  if(U){if(U.busy)return;var ub=ubtns();if(k=='left'||k=='right')U.sel=(U.sel+1)%ub.length;else if(k=='up'||k=='down')$('news').scrollTop+=k=='up'?-60:60;
   else if(k=='enter'){ub[U.sel][1]();return}else if(k=='back'){ub[ub.length-1][1]();return}drawU();return}
  if(panel){var n=panel.rows().length;
@@ -155,8 +201,8 @@ function nav(k){
   if(panel)drawPanel();return}
  if(k=='left'||k=='right')sel=(sel+3)%6;else if(k=='up')sel=sel-sel%3+(sel%3+2)%3;else if(k=='down')sel=sel-sel%3+(sel%3+1)%3;else if(k=='enter')act(sel);else if(k=='back'){Android.quit();return}
  render()}
-function onBack(){if(U){if(!U.busy){var ub=ubtns();ub[ub.length-1][1]()}return false}if(panel){closeP();return false}return true}
-document.addEventListener('keydown',function(e){var m={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down',Enter:'enter',Escape:'back'}[e.key];if(m){nav(m);e.preventDefault()}});
+function onBack(){if(R){closeR();return false}if(U){if(!U.busy){var ub=ubtns();ub[ub.length-1][1]()}return false}if(panel){closeP();return false}return true}
+document.addEventListener('keydown',function(e){var m={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down',Enter:'enter',Escape:'back'}[e.key];if(m){if(R&&m!='back')return;nav(m);e.preventDefault()}});
 (function(){var st=$('stage');window.refit=function(){var s=Math.min(innerWidth/1088,innerHeight/540);
  st.style.left=((innerWidth-1088*s)/2)+'px';st.style.top=((innerHeight-540*s)/2)+'px';st.style.transform='scale('+s+')'}})();
 addEventListener('resize',refit);refit();

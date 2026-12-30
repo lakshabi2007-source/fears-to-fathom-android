@@ -32,6 +32,8 @@ import android.widget.TextView;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -44,7 +46,9 @@ import java.util.Locale;
  * (Auto / Bundled Turnip / System / Custom .zip/.so), saves, presets, and launches the game.
  */
 public class Launcher extends Activity {
-    private static final int PICK_FOLDER = 1, PICK_PACK = 2, PICK_DRIVER = 3, EXPORT_LOG = 4, EXPORT_TEXTS = 5;
+    private static final int PICK_FOLDER = 1, PICK_PACK = 2, PICK_DRIVER = 3, EXPORT_LOG = 4, EXPORT_TEXTS = 5, REPORT_PICTURE = 6;
+    /** "Report a problem" goes to the developer's mail, with the log and a picture, from the player's own mail app. */
+    static final String REPORT_TO = "xaviersmith1087@gmail.com";
     static final String PREFS = "wdrecomp";
     static final String PREF_RES = "res_mode";     // 540 | 720 | 900 | native
     static final String PREF_PRESET = "gfx_preset"; // low | balanced | high
@@ -876,6 +880,14 @@ public class Launcher extends Activity {
         @JavascriptInterface public void exportTexts() { ui.post(Launcher.this::exportTexts); }
         @JavascriptInterface public void clearCache() { ui.post(() -> { if (clearJitBtn != null) clearJitBtn.performClick(); pushState(); }); }
         @JavascriptInterface public void cancelImport() { ui.post(() -> { if (importer != null) importer.cancel(); }); }
+        @JavascriptInterface public String reportInfo() {
+            try {
+                File log = new File(userDir(Launcher.this), "runtime.log");
+                return new JSONObject().put("cpu", processor()).put("logKb", log.isFile() && log.length() > 0 ? Math.max(1, log.length() / 1024) : 0).toString();
+            } catch (Exception e) { return "{}"; }
+        }
+        @JavascriptInterface public void reportPicture() { ui.post(Launcher.this::pickReportPicture); }
+        @JavascriptInterface public void reportSend(String cpu, String issue) { new Thread(() -> sendReport(cpu, issue), "report").start(); }
         @JavascriptInterface public void quit() { ui.post(Launcher.this::finish); }
         @JavascriptInterface public void ready() { ui.post(() -> { firstLook(); updater.start(); }); }
         @JavascriptInterface public void checkUpdate() { updater.check(true); }
@@ -1173,8 +1185,104 @@ public class Launcher extends Activity {
         startActivityForResult(i, PICK_FOLDER);
     }
 
+    /** The processor, as Android names it (on Android 12 and newer the chip's maker and model), and the graphics chip. */
+    private String processor() {
+        String soc = "";
+        if (Build.VERSION.SDK_INT >= 31) {
+            String m = Build.SOC_MANUFACTURER, n = Build.SOC_MODEL;
+            if (n != null && !n.isEmpty() && !"unknown".equalsIgnoreCase(n)) soc = (m != null && !m.isEmpty() && !"unknown".equalsIgnoreCase(m) ? m + " " : "") + n;
+        }
+        if (soc.isEmpty()) {
+            try (java.io.BufferedReader b = new java.io.BufferedReader(new java.io.FileReader("/proc/cpuinfo"))) {
+                for (String l; (l = b.readLine()) != null; ) if (l.startsWith("Hardware")) { soc = l.substring(l.indexOf(':') + 1).trim(); break; }
+            } catch (Exception ignored) { }
+        }
+        if (soc.isEmpty() && Build.HARDWARE != null) soc = Build.HARDWARE;
+        String gpu = "";
+        try { gpu = Gpu.name(this); } catch (Throwable ignored) { }
+        return (soc + (gpu.isEmpty() ? "" : " · " + gpu)).trim();
+    }
+
+    private void pickReportPicture() {
+        Intent i = new Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE);
+        try { startActivityForResult(i, REPORT_PICTURE); } catch (Exception e) { js("onReportError(" + JSONObject.quote(Words.t("No app found to choose a picture")) + ")"); }
+    }
+
+    /** the chosen picture, copied into the report folder (at most 20 MB), so that the mail app can read it later */
+    private void keepReportPicture(Uri uri) {
+        new Thread(() -> {
+            try {
+                File d = ReportFiles.dir(this);
+                d.mkdirs();
+                for (File f : d.listFiles()) if (f.getName().startsWith("picture")) f.delete();
+                String type = getContentResolver().getType(uri), ext = type != null && type.endsWith("png") ? ".png" : type != null && type.endsWith("webp") ? ".webp" : ".jpg";
+                String name = null;
+                try (android.database.Cursor c = getContentResolver().query(uri, new String[] { android.provider.OpenableColumns.DISPLAY_NAME }, null, null, null)) {
+                    if (c != null && c.moveToFirst()) name = c.getString(0);
+                } catch (Exception ignored) { }
+                File out = new File(d, "picture" + ext);
+                long n = 0;
+                try (InputStream is = getContentResolver().openInputStream(uri); FileOutputStream os = new FileOutputStream(out)) {
+                    if (is == null) throw new java.io.IOException("no picture");
+                    byte[] buf = new byte[65536];
+                    for (int k; (k = is.read(buf)) > 0; ) { n += k; if (n > 20L << 20) throw new java.io.IOException("too large"); os.write(buf, 0, k); }
+                }
+                String shown = name != null && !name.isEmpty() ? name : out.getName();
+                js("onReportPicture(" + JSONObject.quote(shown) + ")");
+            } catch (Exception e) {
+                js("onReportError(" + JSONObject.quote(Words.t("This picture could not be used. Please choose another one.")) + ")");
+            }
+        }, "report-picture").start();
+    }
+
+    /** The player's mail app, with everything in it: they only press send. */
+    private void sendReport(String cpu, String issue) {
+        try {
+            File d = ReportFiles.dir(this);
+            File pic = null;
+            File[] all = d.listFiles();
+            if (all != null) for (File f : all) if (f.getName().startsWith("picture") && f.length() > 0) pic = f;
+            File runtime = new File(userDir(this), "runtime.log");
+            if (pic == null || !runtime.isFile() || runtime.length() == 0 || cpu == null || cpu.trim().isEmpty()) {
+                js("onReportError(" + JSONObject.quote(Words.t("The report is not complete.")) + ")");
+                return;
+            }
+            File log = new File(d, "galvan-log-" + BuildConfig.VERSION_NAME + ".txt");
+            try (FileOutputStream os = new FileOutputStream(log)) { os.write(buildExportLog().getBytes(StandardCharsets.UTF_8)); }
+            String c = cpu.trim(), text = issue == null ? "" : issue.trim();
+            String body = "Processor: " + c + "\nPhone: " + Build.MANUFACTURER + " " + Build.MODEL + " (Android " + Build.VERSION.RELEASE + ")\n"
+                    + "GALVAN Android: v" + BuildConfig.VERSION_NAME + "\n\nThe problem:\n" + (text.isEmpty() ? "(not written)" : text) + "\n\n"
+                    + "The log and the picture are attached.\n";
+            java.util.ArrayList<Uri> files = new java.util.ArrayList<>();
+            files.add(ReportFiles.uri(log));
+            files.add(ReportFiles.uri(pic));
+            Intent send = new Intent(Intent.ACTION_SEND_MULTIPLE);
+            send.setType("message/rfc822");
+            send.putExtra(Intent.EXTRA_EMAIL, new String[] { REPORT_TO });
+            send.putExtra(Intent.EXTRA_SUBJECT, "[GALVAN report] v" + BuildConfig.VERSION_NAME + " · " + c);
+            send.putExtra(Intent.EXTRA_TEXT, body);
+            send.putParcelableArrayListExtra(Intent.EXTRA_STREAM, files);
+            ClipData clip = ClipData.newRawUri("log", files.get(0));
+            clip.addItem(new ClipData.Item(files.get(1)));
+            send.setClipData(clip);
+            send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            send.setSelector(new Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:")));
+            ui.post(() -> {
+                try {
+                    startActivity(send);
+                    js("onReportSent()");
+                } catch (Exception e) {
+                    js("onReportError(" + JSONObject.quote(Words.t("No mail app found. Please add an email account to your phone first.")) + ")");
+                }
+            });
+        } catch (Exception e) {
+            js("onReportError(" + JSONObject.quote(Words.t("The report could not be made: %s", String.valueOf(e.getMessage()))) + ")");
+        }
+    }
+
     @Override protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == REPORT_PICTURE) { if (res == RESULT_OK && data != null && data.getData() != null) keepReportPicture(data.getData()); return; }
         if (req == EXPORT_TEXTS && res == RESULT_OK && data != null && data.getData() != null) { writeTexts(data.getData()); return; }
         if (req == EXPORT_LOG && res == RESULT_OK && data != null && data.getData() != null) {
             Uri uri = data.getData();

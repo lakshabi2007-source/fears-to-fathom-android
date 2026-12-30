@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.3.25
+
+- New in LOGS: Report a problem. Your processor and your log are added by themselves. Add a picture of the problem, write what went wrong, and press SEND. Your mail app opens with everything in it, ready to send to the developer.
+- A report needs all three: the processor, the log and a picture. If one is missing, the form says what is missing.
+- If there is no log yet, play the game once first, then report.
+
 ## v0.3.24
 
 - Sharper picture: AMD's FSR 1 sharpening (RCAS) is added at the end of every picture. Edges and text look clearer, without bright outlines around them.

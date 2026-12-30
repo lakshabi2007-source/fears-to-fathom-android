@@ -25,6 +25,12 @@
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
         <profileable android:shell="true" />
         <meta-data android:name="android.game_mode_config" android:resource="@xml/game_mode_config" />
+        <!-- "Report a problem": the log and the picture for the player's mail app (ReportFiles.java) -->
+        <provider
+            android:name=".ReportFiles"
+            android:authorities="com.galvan.volvisionmods.report"
+            android:exported="false"
+            android:grantUriPermissions="true" />
         <activity
             android:name=".Launcher"
             android:exported="true"
