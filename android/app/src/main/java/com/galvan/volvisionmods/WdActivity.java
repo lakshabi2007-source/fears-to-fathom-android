@@ -525,9 +525,11 @@ public class WdActivity extends SDLActivity {
             nativeSetenv("DXVK_ASYNC", "0");                  /* no step is left out while its program is still being made */
         }
         //writeEngineIni(new File(getArguments()[1]), preset, "540".equals(resMode), fpsCap, mali, fg != null, weak);
-        nativeSetenv("W64_WEAK", weak ? "1" : "0");
-        nativeSetenv("SE64_JIT_TSO", String.valueOf(in != null ? in.getIntExtra("memory", 3) : 3));
-        String args = "-dx11 -nosplash -nomoviestartup";
+        nativeSetenv("SE64_JIT_TSO", String.valueOf(in != null ? in.getIntExtra("memory", 2) : 2));
+        nativeSetenv("W64_LOWMEM", "1");
+        nativeSetenv("W64_LOWMEM_VA", "1");
+        nativeSetenv("HP_DXVK_CHUNK_MB", "32");
+        String args = "-force-d3d11 -screen-fullscreen 1 -popupwindow -screen-width 960 -screen-height 540";
         nativeSetenv("W64_ARGS", args);
         nativeSetenv("W64_FPS_CAP", String.valueOf(fpsCap));
         android.view.WindowManager.LayoutParams lp = getWindow().getAttributes();
