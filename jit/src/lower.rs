@@ -2692,12 +2692,14 @@ impl<'a, 'b> Lowerer<'a, 'b> {
             return Ok(true);
         }
 
-        // Guard against dead/obfuscated MMX/AVX/AVX-512 register operands so CFG decode never panics
+        // Guard against dead/obfuscated MMX/AVX/AVX-512 register operands, and against the privileged control, debug and test
+        // registers (0.3.24's log: `mov reg, cr0` in code that is never run stopped the whole app at the first start), so CFG decode never panics
         // on unexecuted junk bytes; fails closed at runtime via HelperId::Unsupported if reached.
         for i in 0..ins.op_count() {
             if ins.op_kind(i) == OpKind::Register {
                 let r = ins.op_register(i);
-                if r.is_mm() || r.is_ymm() || r.is_zmm() || (r.is_xmm() && xmm_index(r).is_none()) {
+                if r.is_mm() || r.is_ymm() || r.is_zmm() || (r.is_xmm() && xmm_index(r).is_none())
+                    || r.is_cr() || r.is_dr() || r.is_tr() || r.is_k() || r.is_bnd() || r.is_tmm() {
                     self.flush_state_to_cpu();
                     let fn_addr = self.helper_ptr(HelperId::Unsupported);
                     let pc_v = self.b.ins().iconst(types::I64, pc as i64);
@@ -5119,6 +5121,13 @@ mod tests {
         for i in 0..4 {
             cpu.xmm[idx][i * 4..(i + 1) * 4].copy_from_slice(&v[i].to_le_bytes());
         }
+    }
+
+    #[test]
+    fn test_control_register_in_unrun_code_does_not_stop_translation() {
+        // test ecx, ecx; jz +3; mov rax, cr0; mov eax, 5; ret (0.3.24: `mov rax, cr0` stopped the whole app)
+        let code: &[u8] = &[0x85, 0xC9, 0x74, 0x03, 0x0F, 0x20, 0xC0, 0xB8, 0x05, 0x00, 0x00, 0x00, 0xC3];
+        assert_eq!(run_snippet(code, |c| { c.r[1] = 0; }).r[0], 5);
     }
 
     #[test]

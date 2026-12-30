@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.3.26
+
+- Fixed: on some phones the game closed at once, every time it started (a Mali-G77 phone with 0.3.24). The app prepares the game's code at the first start and stopped on one unusual instruction that the game never runs. It now skips that instruction safely.
+
 ## v0.3.25
 
 - New in LOGS: Report a problem. Your processor and your log are added by themselves. Add a picture of the problem, write what went wrong, and press SEND. Your mail app opens with everything in it, ready to send to the developer.
