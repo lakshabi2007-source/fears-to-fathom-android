@@ -2,7 +2,7 @@
 
 ## v0.3.26
 
-- Fixed: on some phones the game closed at once, every time it started (a Mali-G77 phone with 0.3.24). The app prepares the game's code at the first start and stopped on one unusual instruction that the game never runs. It now skips that instruction safely.
+- Fixed a crash at start on some phones.
 
 ## v0.3.25
 
