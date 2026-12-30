@@ -28,11 +28,11 @@ import java.util.zip.InflaterInputStream;
  * (internal or removable SD card), or unpacks a ZIP/ZIP64 data pack via FileChannel.
  */
 final class GameImporter {
-    static final String MAIN_EXE = "Galvan/Binaries/Win64/Galvan-Win64-Shipping.exe";
-    static final String MAIN_DLL = "Galvan/Binaries/Win64/tbb12.dll";
-    static final String MAIN_DAT = "Galvan/Content/Paks/Galvan-Windows.pak";
-    static final String MAIN_UCAS = "Galvan/Content/Paks/Galvan-Windows.ucas";
-
+    static final String MAIN_EXE  = "Fears To Fathom.exe";
+    static final String MAIN_DLL  = "UnityPlayer.dll";
+    static final String MAIN_DAT  = "MonoBleedingEdge/EmbedRuntime/mono-2.0-bdwgc.dll";
+    static final String MAIN_UCAS = "Fears To Fathom_Data/globalgamemanagers";
+    
     interface Progress { void update(String file, long done, long total, long bytesPerSecond); }
 
     static final class Result {
@@ -386,7 +386,7 @@ final class GameImporter {
             for (ZEntry e : es) {
                 String n = e.name.replace('\\', '/');
                 String nl = n.toLowerCase(Locale.ROOT);
-                int idx = nl.indexOf("galvan/binaries/win64/galvan-win64-shipping.exe");
+                int idx = nl.indexOf("fears to fathom.exe");
                 if (idx >= 0 && (idx == 0 || n.charAt(idx - 1) == '/')) {
                     stripPrefix = n.substring(0, idx);
                     break;
