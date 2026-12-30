@@ -701,6 +701,17 @@ static void GlobalMemoryStatusEx_(CPU *c)
     uint8_t *b = AP(0);
     long pages = sysconf(_SC_PHYS_PAGES), avail = sysconf(_SC_AVPHYS_PAGES), ps = sysconf(_SC_PAGESIZE);
     uint64_t tot = (uint64_t)pages * (uint64_t)ps, av = (uint64_t)avail * (uint64_t)ps;
+    /* Windows counts the file cache as available; _SC_AVPHYS_PAGES is Linux's MemFree only, often a few hundred MB on a 4 GB phone.
+     * MemAvailable is the same idea as Windows' number. */
+    FILE *mi = fopen("/proc/meminfo", "r");
+    if (mi) {
+        char line[128]; unsigned long long kb;
+        while (fgets(line, sizeof line, mi)) if (sscanf(line, "MemAvailable: %llu kB", &kb) == 1) { if (kb * 1024ull > av) av = kb * 1024ull; break; }
+        fclose(mi);
+    }
+    if (av > tot) av = tot;
+    static int told;
+    if (!told) { told = 1; w64_log("[mem] the game is told: %llu MB of memory, %llu MB available", (unsigned long long)(tot >> 20), (unsigned long long)(av >> 20)); }
     uint32_t load = tot ? (uint32_t)(100 - av * 100 / tot) : 50;
     memcpy(b + 4, &load, 4);
     memcpy(b + 8, &tot, 8); memcpy(b + 16, &av, 8);

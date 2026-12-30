@@ -1146,6 +1146,12 @@ public class Launcher extends Activity {
 
     private void startGame() {
         SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
+        /* The game writes its settings and saves, and the translator keeps its work, on this storage: a nearly full phone can make
+         * the game close by itself at start. */
+        long freeMb = GameImporter.freeBytes(userDir(this)) >> 20;
+        if (freeMb > 0 && freeMb < 1500)
+            android.widget.Toast.makeText(this, Words.t("Your phone has only %s MB free. Please free at least 2 GB so the game can start.", String.valueOf(freeMb)),
+                android.widget.Toast.LENGTH_LONG).show();
         Intent i = new Intent(this, WdActivity.class);
         i.putExtra("game_dir", gameDir(this).getAbsolutePath());
         i.putExtra("user_dir", userDir(this).getAbsolutePath());

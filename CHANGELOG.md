@@ -2,6 +2,8 @@
 
 ## v0.3.27
 
+- Memory fix for phones with 4 GB, which may stop the game closing at start.
+- A warning shows when the phone storage is almost full.
 - Game files: a .zip of the game is now found too, whatever its name, and the app unpacks it for you.
 - Logs and problem reports now include more details, so problems can be found faster.
 
