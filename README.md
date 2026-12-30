@@ -7,7 +7,7 @@ ARM64 Android: an on-device x86-64 to ARM64 translator (`jit/`), a Win64 runtime
 on Vulkan (`gfx/`) and the app with its launcher and touch controls (`android/`).
 
 - **There is no game in here.** The game belongs to Haez: https://haezdev.itch.io/galvan. This port is not made or endorsed by him.
-- **There is no release yet.** The files under Releases are locked test builds for the developer.
+- **Download:** the newest release (v...) under Releases. The app tells you when a new one is out and updates itself. "Test build" pre-releases are for testing.
 
 ## License
 GNU GPL v3 with a credit rule, see `LICENSE` and `NOTICE`. In short: you may use and change this code, but you must keep the
