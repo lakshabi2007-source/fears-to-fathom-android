@@ -524,7 +524,7 @@ public class WdActivity extends SDLActivity {
             nativeSetenv("W64_LOOK_STEPS", "1");              /* a black picture: the log tells which step turned black (hp_look.cpp) */
             nativeSetenv("DXVK_ASYNC", "0");                  /* no step is left out while its program is still being made */
         }
-        writeEngineIni(new File(getArguments()[1]), preset, "540".equals(resMode), fpsCap, mali, fg != null, weak);
+        //writeEngineIni(new File(getArguments()[1]), preset, "540".equals(resMode), fpsCap, mali, fg != null, weak);
         nativeSetenv("W64_WEAK", weak ? "1" : "0");
         nativeSetenv("SE64_JIT_TSO", String.valueOf(in != null ? in.getIntExtra("memory", 3) : 3));
         String args = "-dx11 -nosplash -nomoviestartup";
