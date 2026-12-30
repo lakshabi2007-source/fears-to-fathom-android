@@ -150,7 +150,9 @@ public class WdActivity extends SDLActivity {
      */
     static void writeEngineIni(File user, String preset, boolean small, int fps, int mali, boolean made, boolean weakest) {
         boolean low = "low".equals(preset), high = "high".equals(preset);
-        int scale = low ? 70 : high ? 100 : 80;
+        /* 0.3.24: a tenth fewer pixels than before (the graphics chip at its highest clock for minutes made the phone hot, 0.3.22's
+         * log); FSR 1's sharpening on the way to the screen (W64_SHARP, gfx/dxvk/prepare.py) gives the edges back. */
+        int scale = low ? 63 : high ? 90 : 72;
         if (mali == Gpu.WEAK) scale = low ? 50 : high ? 80 : 65;
         /* Frame generation needs time on the graphics chip as well (0.2.2's log: Balanced with it 96 % busy, every third
          * made picture too late) */
@@ -193,7 +195,7 @@ public class WdActivity extends SDLActivity {
             "r.Tonemapper.Quality=1", "r.LensFlareQuality=0", "r.RefractionQuality=0", "r.FastBlurThreshold=0", "r.Filter.SizeScale=0.7",
             "r.SSS.Quality=0", "r.SSS.Scale=0", "r.SubsurfaceScattering=0", "r.TranslucencyLightingVolumeDim=24", "r.TranslucencyVolumeBlur=0",
             "r.Forward.LightGridSizeZ=16", "r.HeterogeneousVolumes=0", "r.Water.SingleLayer.Reflection=0", "r.ParticleLightQuality=0",
-            "r.MinScreenRadiusForLights=0.06", "r.LightMaxDrawDistanceScale=0.5", "r.Tonemapper.Sharpen=0.7",
+            "r.MinScreenRadiusForLights=0.06", "r.LightMaxDrawDistanceScale=0.5", "r.Tonemapper.Sharpen=0",   /* FSR 1 sharpens instead */
             /* Trees and leaves were three quarters of the picture's time in the park (0.1.0's log): simpler shapes sooner, small ones
              * left out earlier, no second pass for how their leaves move (only TAA needs it, Low uses FXAA) */
             "foliage.LODDistanceScale=0.35", "foliage.MinimumScreenSize=0.03", "foliage.CullDistanceScale=0.6", "foliage.DitheredLOD=0", "grass.Enable=0",
@@ -512,6 +514,7 @@ public class WdActivity extends SDLActivity {
         }
         nativeSetenv("W64_FG", fg != null ? "1" : "0");
         nativeSetenv("W64_FPS_STEADY", steady ? "1" : "0");
+        nativeSetenv("W64_SHARP", "1");                       /* FSR 1's sharpening (RCAS) on the way to the screen */
         nativeSetenv("W64_GFX_PRESET", preset);
         String resMode = (in != null && in.hasExtra("res_mode")) ? in.getStringExtra("res_mode") : prefs.getString(Launcher.PREF_RES, "720");
         String gpu = Gpu.name(this);

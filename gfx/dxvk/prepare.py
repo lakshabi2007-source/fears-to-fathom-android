@@ -2265,6 +2265,75 @@ for args_ in ("          UINT                              NumViews,\n"
               "    const UINT*                             pUAVInitialCounts) {\n"):
     replace(IM, args_ + "    if (int m = hp_rp_mode())", args_ + "    if (unlikely(hp_look_on)) hp_look_step(this);\n    if (int m = hp_rp_mode())")
 
+# ---- Sharper picture: FSR 1's RCAS (AMD FidelityFX Super Resolution 1.0, MIT licence) on the way to the screen ---
+# The game's finished picture goes 1:1 into the swap chain (or frame generation's input) through the blitter's copy shader.
+# With W64_SHARP=1 the copy is RCAS instead: 5 reads, edges get their contrast back after Unreal's own upscale from the
+# render scale, without the halos of a plain sharpen (the lobe is limited by the neighbours' min and max). Less than a tenth of
+# a millisecond at 720p. The full FSR 1 (EASU) would mean a swap chain at the screen's size, and frame generation on 2 to 3
+# times the pixels: more heat, so not here. Android's compositor still scales the surface to the screen.
+(args.output / "src/dxvk/shaders/dxvk_present_frag_sharp.frag").write_text("""#version 450
+// FSR 1 RCAS, after ffx_fsr1.h (Copyright (c) 2021 Advanced Micro Devices, Inc., MIT licence), for 1:1 presents.
+layout(constant_id = 1) const bool s_gamma_bound = true;
+
+layout(binding = 0) uniform sampler2D s_image;
+layout(binding = 1) uniform sampler1D s_gamma;
+
+layout(location = 0) out vec4 o_color;
+
+layout(push_constant)
+uniform present_info_t {
+  ivec2 src_offset;
+  ivec2 dst_offset;
+};
+
+const float SHARPNESS  = 0.25;                 // stops: 0 is the strongest (FSR's default 0.2)
+const float RCAS_LIMIT = 0.25 - 1.0 / 16.0;
+
+vec3 at(ivec2 p, ivec2 hi) { return texelFetch(s_image, clamp(p, ivec2(0), hi), 0).rgb; }
+
+void main() {
+  ivec2 p  = ivec2(gl_FragCoord.xy) + src_offset - dst_offset;
+  ivec2 hi = textureSize(s_image, 0) - 1;
+  vec3 b = at(p + ivec2( 0, -1), hi);
+  vec3 d = at(p + ivec2(-1,  0), hi);
+  vec3 e = at(p, hi);
+  vec3 f = at(p + ivec2( 1,  0), hi);
+  vec3 h = at(p + ivec2( 0,  1), hi);
+  vec3 mn4 = min(min(b, d), min(f, h));
+  vec3 mx4 = max(max(b, d), max(f, h));
+  vec3 hitMin = mn4 / max(4.0 * mx4, vec3(1.0 / 4096.0));
+  vec3 hitMax = (1.0 - mx4) / min(4.0 * mn4 - 4.0, vec3(-1.0 / 4096.0));
+  vec3 lobeRGB = max(-hitMin, hitMax);
+  float lobe = max(-RCAS_LIMIT, min(max(lobeRGB.r, max(lobeRGB.g, lobeRGB.b)), 0.0)) * exp2(-SHARPNESS);
+  vec3 c = (lobe * (b + d + f + h) + e) / (4.0 * lobe + 1.0);
+  o_color = vec4(clamp(c, min(mn4, e), max(mx4, e)), 1.0);
+
+  if (s_gamma_bound) {
+    o_color = vec4(
+      texture(s_gamma, o_color.r).r,
+      texture(s_gamma, o_color.g).g,
+      texture(s_gamma, o_color.b).b,
+      1.0f);
+  }
+}
+""")
+BL = "src/dxvk/dxvk_swapchain_blitter.cpp"
+replace(BL, "#include <dxvk_present_frag.h>\n", "#include <dxvk_present_frag.h>\n#include <dxvk_present_frag_sharp.h>\n#include <cstdlib>\n")
+replace(BL, "      this->draw(ctx, sameSize ? m_fsCopy : m_fsBlit,",
+        "      static const bool sharp = [] { const char* v = std::getenv(\"W64_SHARP\"); return v && *v == '1'; }();\n"
+        "      this->draw(ctx, sameSize ? (sharp ? m_fsSharp : m_fsCopy) : m_fsBlit,")
+replace(BL, "    const SpirvCodeBuffer fsCodeCopy(dxvk_present_frag);\n",
+        "    const SpirvCodeBuffer fsCodeCopy(dxvk_present_frag);\n    const SpirvCodeBuffer fsCodeSharp(dxvk_present_frag_sharp);\n")
+replace(BL, "    m_fsResolve = m_device->createShader(\n",
+        "    m_fsSharp = m_device->createShader(\n"
+        "      VK_SHADER_STAGE_FRAGMENT_BIT,\n"
+        "      fsResourceSlots.size(),\n"
+        "      fsResourceSlots.data(),\n"
+        "      { 0u, 1u, 0u, sizeof(PresenterArgs) },\n"
+        "      fsCodeSharp);\n\n"
+        "    m_fsResolve = m_device->createShader(\n")
+replace("src/dxvk/dxvk_swapchain_blitter.h", "    Rc<DxvkShader>      m_fsCopy;\n", "    Rc<DxvkShader>      m_fsCopy;\n    Rc<DxvkShader>      m_fsSharp;\n")
+
 (args.output / "version.h").write_text('#define DXVK_VERSION "native-1.9.2b-re2-android"\n')
 (args.output / "PINNED_REVISION").write_text(PIN + "\n")
 (args.output / "PREPARE_SHA256").write_text(hashlib.sha256(pathlib.Path(__file__).read_bytes()).hexdigest() + "\n")

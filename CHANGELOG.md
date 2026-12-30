@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.3.24
+
+- Sharper picture: AMD's FSR 1 sharpening (RCAS) is added at the end of every picture. Edges and text look clearer, without bright outlines around them.
+- Less heat: the game draws about 10% fewer pixels on Low, Balanced and High (not on small Mali phones). The sharpening keeps the picture looking clear, and the graphics chip has less work, so the phone stays cooler for longer.
+- Low no longer sharpens twice: Unreal's own sharpening is off, because FSR 1 does it better.
+
 ## v0.3.23
 
 - Heat: characters that cannot be seen are no longer animated. The aliens one was before stay in the game, hidden, and all of them went on: every transformation made the phone work more.
