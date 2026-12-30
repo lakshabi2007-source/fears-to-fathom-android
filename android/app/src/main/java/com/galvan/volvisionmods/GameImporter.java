@@ -214,6 +214,42 @@ final class GameImporter {
         return null;
     }
 
+    /** Does this .zip hold the game, whatever it is called? Only its list of files at the end is read (a few MB at most). */
+    static boolean zipHasGame(File zip) {
+        try (java.io.RandomAccessFile f = new java.io.RandomAccessFile(zip, "r")) {
+            long size = f.length();
+            if (size < 22) return false;
+            int tailLen = (int) Math.min(size, 65557L);
+            byte[] t = new byte[tailLen];
+            f.seek(size - tailLen); f.readFully(t);
+            ByteBuffer tail = ByteBuffer.wrap(t).order(ByteOrder.LITTLE_ENDIAN);
+            int eocd = -1;
+            for (int i = tailLen - 22; i >= 0; i--) if (tail.getInt(i) == 0x06054b50) { eocd = i; break; }
+            if (eocd < 0) return false;
+            long cdSize = tail.getInt(eocd + 12) & 0xFFFFFFFFL, cdOff = tail.getInt(eocd + 16) & 0xFFFFFFFFL;
+            long eocdAt = size - tailLen + eocd;
+            if (eocdAt >= 20) {
+                byte[] l = new byte[20];
+                f.seek(eocdAt - 20); f.readFully(l);
+                ByteBuffer loc = ByteBuffer.wrap(l).order(ByteOrder.LITTLE_ENDIAN);
+                if (loc.getInt(0) == 0x07064b50) {
+                    byte[] z = new byte[56];
+                    f.seek(loc.getLong(8)); f.readFully(z);
+                    ByteBuffer z64 = ByteBuffer.wrap(z).order(ByteOrder.LITTLE_ENDIAN);
+                    if (z64.getInt(0) != 0x06064b50) return false;
+                    cdSize = z64.getLong(40); cdOff = z64.getLong(48);
+                }
+            }
+            if (cdSize <= 0 || cdSize > (64L << 20) || cdOff + cdSize > size) return false;
+            byte[] cd = new byte[(int) cdSize];
+            f.seek(cdOff); f.readFully(cd);
+            String all = new String(cd, StandardCharsets.ISO_8859_1).toLowerCase(Locale.ROOT).replace('\\', '/');
+            return all.contains("galvan/binaries/win64/galvan-win64-shipping.exe");
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     private static final class ZEntry {
         String name;
         int method;

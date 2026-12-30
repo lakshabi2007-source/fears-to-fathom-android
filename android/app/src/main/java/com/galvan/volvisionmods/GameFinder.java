@@ -42,6 +42,7 @@ final class GameFinder {
 
     static Found look(List<File> roots, Step step) {
         final Found r = new Found();
+        int zipsOpened = 0;
         final long t0 = System.nanoTime();
         ArrayDeque<At> todo = new ArrayDeque<>();
         for (File f : roots) if (f != null) todo.add(new At(f, 0));
@@ -57,9 +58,10 @@ final class GameFinder {
                 if (f.isDirectory()) {
                     if (n.equals("galvan")) galvan = true;
                     if (!skip(n, a.depth)) dirs.add(f);
-                } else if (n.contains("galvan") && f.length() > 300L << 20) {
-                    if (n.endsWith(".zip") && r.pack == null) r.pack = f;
-                    else if ((n.endsWith(".rar") || n.endsWith(".7z")) && r.archive == null) r.archive = f;
+                } else if (f.length() > 300L << 20) {
+                    /* a .zip is looked into when its name does not say GALVAN: the game in it is unpacked by the app (UNPACK IT) */
+                    if (n.endsWith(".zip") && r.pack == null && (n.contains("galvan") || zipsOpened++ < 30 && GameImporter.zipHasGame(f))) r.pack = f;
+                    else if (n.contains("galvan") && (n.endsWith(".rar") || n.endsWith(".7z")) && r.archive == null) r.archive = f;
                 }
             }
             if (galvan) {
