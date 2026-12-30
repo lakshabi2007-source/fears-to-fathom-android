@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.3.27
+
+- Logs and problem reports now include more details, so problems can be found faster.
+
 ## v0.3.26
 
 - Fixed a crash at start on some phones.

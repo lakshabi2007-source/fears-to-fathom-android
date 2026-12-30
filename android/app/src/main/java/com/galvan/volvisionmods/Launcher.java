@@ -541,6 +541,18 @@ public class Launcher extends Activity {
             }
         }
 
+        /* The game's own Unreal log, when it writes one: it says why the game chose to quit (a TerminateProcess with no message
+         * box, 0.3.24's log on an Adreno 840). */
+        File ue = new File(u, "C/Users/Player/AppData/Local/Galvan/Saved/Logs");
+        File[] ueLogs = ue.listFiles((dir, name) -> name.toLowerCase(Locale.US).endsWith(".log"));
+        if (ueLogs != null && ueLogs.length > 0) {
+            java.util.Arrays.sort(ueLogs, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+            if (ueLogs[0].isFile() && ueLogs[0].length() > 0L) {
+                sb.append("\n=== the game's own log: ").append(ueLogs[0].getName()).append(" ===\n");
+                appendTailFiltered(sb, ueLogs[0], 256L * 1024L, "export-log");
+            }
+        }
+
         sb.append("\n=== logcat (recent process lines) ===\n");
         try {
             Process proc = new ProcessBuilder("logcat", "-d", "-t", "200", "--pid=" + android.os.Process.myPid())
