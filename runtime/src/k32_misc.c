@@ -1274,6 +1274,7 @@ static void NtQueryPerformanceCounter_(CPU *c)
 }
 static void RtlAddFunctionTable_(CPU *c) { RET(1); }
 static void RtlDeleteFunctionTable_(CPU *c) { RET(1); }
+static void RtlInstallFunctionTableCallback_(CPU *c) { RET(1); }
 static void RtlInitUnicodeString_(CPU *c)
 {
     uint64_t us = A(0), src = A(1);
