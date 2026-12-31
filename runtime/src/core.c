@@ -593,7 +593,7 @@ void dispatch(CPU *c, uint64_t target)
     }
 #ifdef W64_LAZY_JIT
     extern int w64_jit_dispatch(CPU *c, uint64_t target);
-    if (tm && w64_jit_dispatch(c, target)) return;
+    if (target >= 0x10000 && w64_jit_dispatch(c, target)) return;
 #endif
     if (target == 0) w64_fatal(c, "call to NULL");
     w64_fatal(c, "dispatch to unknown guest address %#llx", (unsigned long long)target);
