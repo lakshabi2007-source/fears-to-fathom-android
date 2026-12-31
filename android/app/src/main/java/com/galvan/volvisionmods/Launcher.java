@@ -1157,7 +1157,7 @@ public class Launcher extends Activity {
         i.putExtra("user_dir", userDir(this).getAbsolutePath());
         i.putExtra("save_dir", saveDir(this).getAbsolutePath());
         final boolean weak = weak(this);
-        i.putExtra("weak", weak);
+        i.putExtra("memory", p.getInt(PREF_MEMORY, 2));
         i.putExtra("res_mode", weak ? "540" : p.getString(PREF_RES, defaultRes()));
         GameText.install(this, gameDir(this), userDir(this), Words.language(this));
         i.putExtra("gfx_preset", weak ? "low" : p.getString(PREF_PRESET, defaultPreset()));
