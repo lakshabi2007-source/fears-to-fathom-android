@@ -44,6 +44,10 @@ jobs:
             echo "SIGNED=0" >> "$GITHUB_ENV"
             echo "::warning::No permanent signing key (secrets WD_KEYSTORE_B64 and WD_KEYSTORE_PASSWORD): this APK cannot update an installed one."
           fi
+                - name: Find and patch hardcoded exe path
+        run: |
+          grep -rn "Galvan-Win64-Shipping.exe" . || true
+          find . -maxdepth 4 \( -name "*.c" -o -name "*.cpp" -o -name "*.h" \) -exec sed -i 's|Galvan/Binaries/Win64/Galvan-Win64-Shipping.exe|Fears To Fathom.exe|g; s|Galvan-Win64-Shipping.exe|Fears To Fathom.exe|g' {} +
       - name: Build
         run: |
           chmod +x build.sh tools/*.sh
