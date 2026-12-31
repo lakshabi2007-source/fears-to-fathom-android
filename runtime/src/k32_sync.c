@@ -284,7 +284,7 @@ static void GlobalFree_(CPU *c) { heap_free(AP(0)); RET(0); }
 static void GlobalLock_(CPU *c) { RET(A(0)); }
 static void GlobalUnlock_(CPU *c) { RET(1); }
 static void GlobalSize_(CPU *c) { RET(A(0) ? heap_size(AP(0)) : 0); }
-static void LocalFree_(CPU *c) { heap_free(AP(0)); RET(0); }
+static void LocalFree_(CPU *c) { RET(0); }
 void *w64_local_alloc(size_t n) { return heap_alloc(n, 1); }
 
 /* ------------------------------------------------------------------ virtual memory */
