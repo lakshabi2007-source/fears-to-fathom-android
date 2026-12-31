@@ -389,8 +389,8 @@ pub unsafe fn decode_ram_function(entry: u64) -> Result<DecodedFunction, String>
     }
 
     let bound_lo = entry;
-    let bound_hi = entry.saturating_add(16384);
-    const MAX_INSNS: usize = 2000;
+    let bound_hi = entry.saturating_add(2048);
+    const MAX_INSNS: usize = 256;
 
     let mut instructions: BTreeMap<u64, Instruction> = BTreeMap::new();
     let mut block_starts: BTreeSet<u64> = BTreeSet::new();
