@@ -377,3 +377,118 @@ pub fn decode_function(pe: &MappedPe, entry: u64, stop_pc: u64) -> Result<Decode
         eh: pe.is_eh_entry(bound_lo),
     })
 }
+
+/// Decode dynamically generated x86-64 code (e.g. Mono JIT) directly from RAM.
+pub unsafe fn decode_ram_function(entry: u64) -> Result<DecodedFunction, String> {
+    if entry < 0x10000 {
+        return Err(format!("invalid ram entry 0x{entry:x}"));
+    }
+    let page = (entry & !0xFFF) as *mut libc::c_void;
+    if libc::msync(page, 4096, libc::MS_ASYNC) != 0 {
+        return Err(format!("unmapped ram entry 0x{entry:x}"));
+    }
+
+    let bound_lo = entry;
+    let bound_hi = entry.saturating_add(16384);
+    const MAX_INSNS: usize = 2000;
+
+    let mut instructions: BTreeMap<u64, Instruction> = BTreeMap::new();
+    let mut block_starts: BTreeSet<u64> = BTreeSet::new();
+    let mut queue: VecDeque<u64> = VecDeque::new();
+
+    block_starts.insert(entry);
+    queue.push_back(entry);
+
+    'outer: while let Some(mut pc) = queue.pop_front() {
+        while !instructions.contains_key(&pc) {
+            if pc < bound_lo || pc >= bound_hi {
+                break;
+            }
+            if instructions.len() >= MAX_INSNS {
+                break 'outer;
+            }
+            let p = (pc & !0xFFF) as *mut libc::c_void;
+            if libc::msync(p, 4096, libc::MS_ASYNC) != 0 {
+                break;
+            }
+            let off_in_page = (pc as usize) & 0xFFF;
+            let avail = if off_in_page + 15 <= 4096
+                || libc::msync(((pc & !0xFFF) + 4096) as *mut libc::c_void, 4096, libc::MS_ASYNC) == 0
+            {
+                15
+            } else {
+                4096 - off_in_page
+            };
+            let bytes = core::slice::from_raw_parts(pc as *const u8, avail);
+            let mut dec = Decoder::with_ip(64, bytes, pc, DecoderOptions::NONE);
+            let ins = dec.decode();
+            if ins.is_invalid() || ins.len() == 0 {
+                break;
+            }
+            let next_pc = ins.next_ip();
+            instructions.insert(pc, ins);
+
+            match ins.flow_control() {
+                FlowControl::Next | FlowControl::XbeginXabortXend => {
+                    pc = next_pc;
+                }
+                FlowControl::UnconditionalBranch => {
+                    if ins.op_count() == 1
+                        && matches!(ins.op0_kind(), OpKind::NearBranch64 | OpKind::NearBranch32 | OpKind::NearBranch16)
+                    {
+                        let target = ins.near_branch_target();
+                        if target >= bound_lo && target < bound_hi {
+                            block_starts.insert(target);
+                            if !instructions.contains_key(&target) {
+                                queue.push_back(target);
+                            }
+                        }
+                    }
+                    break;
+                }
+                FlowControl::ConditionalBranch => {
+                    let target = ins.near_branch_target();
+                    if target >= bound_lo && target < bound_hi {
+                        block_starts.insert(target);
+                        if !instructions.contains_key(&target) {
+                            queue.push_back(target);
+                        }
+                    }
+                    if next_pc >= bound_lo && next_pc < bound_hi {
+                        block_starts.insert(next_pc);
+                        if !instructions.contains_key(&next_pc) {
+                            queue.push_back(next_pc);
+                        }
+                    }
+                    break;
+                }
+                FlowControl::Call | FlowControl::IndirectCall => {
+                    if next_pc >= bound_lo && next_pc < bound_hi {
+                        block_starts.insert(next_pc);
+                        pc = next_pc;
+                    } else {
+                        break;
+                    }
+                }
+                FlowControl::Interrupt | FlowControl::Return | FlowControl::IndirectBranch | FlowControl::Exception => {
+                    break;
+                }
+            }
+        }
+    }
+
+    if !instructions.contains_key(&entry) {
+        return Err(format!("failed to decode ram entry at 0x{entry:x}"));
+    }
+
+    Ok(DecodedFunction {
+        entry,
+        bound_lo,
+        bound_hi,
+        instructions,
+        block_starts,
+        ro_ranges: Vec::new(),
+        tables: BTreeMap::new(),
+        eh: false,
+    })
+}
