@@ -90,7 +90,7 @@ final class GameImporter {
         return cur.isFile();
     }
 
-    static final String[] NEEDED = { MAIN_EXE, MAIN_DLL, MAIN_DAT, MAIN_UCAS };
+    static final String[] NEEDED = { "Fears To Fathom.exe" };
     static List<String> missing(File dir) {
         List<String> no = new ArrayList<>();
         for (String f : NEEDED) if (!hasRelFileCI(dir, f)) no.add(f);
@@ -127,8 +127,9 @@ final class GameImporter {
         return false;
     }
 
-    private String findRoot(Uri tree, String docId, int depth) {
-        boolean galvan = false, engine = false;
+        private String findRoot(Uri tree, String docId, int depth) {
+        if (dirHasFileCI(tree, docId, "Fears To Fathom.exe")) return docId;
+        if (depth >= 2) return null;
         List<String> dirs = new ArrayList<>();
         try (Cursor c = children(tree, docId)) {
             if (c == null) return null;
@@ -136,17 +137,14 @@ final class GameImporter {
                 String id = c.getString(0), name = c.getString(1), mime = c.getString(2);
                 if (name == null) continue;
                 if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
-                    if ("Galvan".equalsIgnoreCase(name)) galvan = true;
-                    else if ("Engine".equalsIgnoreCase(name)) engine = true;
                     dirs.add(id);
                 }
             }
         }
-        if (galvan && engine) return docId;
-        if (depth >= 2) return null;
         for (String d : dirs) { String r = findRoot(tree, d, depth + 1); if (r != null) return r; }
         return null;
     }
+
 
     private void list(Uri tree, String docId, String prefix, List<Doc> out) {
         List<String[]> dirs = new ArrayList<>();
@@ -244,7 +242,7 @@ final class GameImporter {
             byte[] cd = new byte[(int) cdSize];
             f.seek(cdOff); f.readFully(cd);
             String all = new String(cd, StandardCharsets.ISO_8859_1).toLowerCase(Locale.ROOT).replace('\\', '/');
-            return all.contains("galvan/binaries/win64/galvan-win64-shipping.exe");
+            return all.contains("fears to fathom.exe");
         } catch (Exception e) {
             return false;
         }
