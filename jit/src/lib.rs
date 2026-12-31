@@ -73,33 +73,43 @@ impl JitEngine {
             return Some(hit);
         }
 
-        let imgs = self.images.read().unwrap();
-        let pe = imgs.iter().find(|p| p.contains_code(target))?;
-        let has_eh = pe.is_eh_entry(target);
+             let (decoded, has_eh, is_ram) = {
+         let imgs = self.images.read().unwrap();
+         if let Some(pe) = imgs.iter().find(|p| p.contains_code(target)) {
+             let d = match decoder::decode_function(pe, target, 0) {
+                 Ok(d) => d,
+                 Err(e) => {
+                     eprintln!("[jit] decode_err target=0x{target:x} err={e}");
+                     return None;
+                 }
+             };
+             (d, pe.is_eh_entry(target), false)
+         } else {
+             let d = match unsafe { decoder::decode_ram_function(target) } {
+                 Ok(d) => d,
+                 Err(_) => return None,
+             };
+             (d, false, true)
+         }
+     };
 
-        let decoded = match decoder::decode_function(pe, target, 0) {
-            Ok(d) => d,
-            Err(e) => {
-                eprintln!("[jit] decode_err target=0x{target:x} err={e}");
-                return None;
-            }
-        };
+     let compiled = match lower::compile_function(&decoded, 0, true) {
+         Ok(c) => c,
+         Err(e) => {
+             eprintln!("[jit] compile_err target=0x{target:x} err={e}");
+             return None;
+         }
+     };
 
-        let compiled = match lower::compile_function(&decoded, 0, true) {
-            Ok(c) => c,
-            Err(e) => {
-                eprintln!("[jit] compile_err target=0x{target:x} err={e}");
-                return None;
-            }
-        };
-
-        // Persist unpatched template bytes + relocs to on-device cache before patching.
-        if let Ok(cache_guard) = self.cache.read() {
-            if let Some(ref dc) = *cache_guard {
-                let flags = if has_eh { FLAG_EH } else { 0 };
-                dc.append(target, flags, &compiled);
-            }
-        }
+     // Persist unpatched template bytes + relocs to on-device cache before patching (PE images only).
+     if !is_ram {
+         if let Ok(cache_guard) = self.cache.read() {
+             if let Some(ref dc) = *cache_guard {
+                 let flags = if has_eh { FLAG_EH } else { 0 };
+                 dc.append(target, flags, &compiled);
+             }
+         }
+     }
 
         let mut patched = compiled.bytes;
         if let Err(e) = lower::patch_relocs(&mut patched, &compiled.relocs) {
