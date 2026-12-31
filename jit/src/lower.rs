@@ -817,8 +817,27 @@ pub fn patch_relocs(bytes: &mut [u8], relocs: &[(u32, u16)]) -> Result<(), Strin
 
 #[no_mangle]
 pub unsafe extern "C" fn se_jit_unsupported(c: *mut SeCpu, pc: u64, mnemonic_id: u32) -> i32 {
+    let mut ins_text = String::from("?");
+    let mut m_name = String::from("?");
+    let mut hex = String::new();
+    if pc >= 0x10000 {
+        let avail = (4096usize - ((pc as usize) & 0xFFF)).min(15);
+        let bytes = core::slice::from_raw_parts(pc as *const u8, avail);
+        let mut dec = iced_x86::Decoder::with_ip(64, bytes, pc, iced_x86::DecoderOptions::NONE);
+        let ins = dec.decode();
+        let mut fmt = IntelFormatter::new();
+        ins_text.clear();
+        fmt.format(&ins, &mut ins_text);
+        m_name = format!("{:?}", ins.mnemonic());
+        let n = ins.len().max(1).min(bytes.len());
+        hex = bytes[..n]
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<Vec<_>>()
+            .join(" ");
+    }
     eprintln!(
-        "se64_jit_unsupported_stop pc=0x{pc:x} mnemonic_id={mnemonic_id} rsp=0x{:x}",
+        "se64_jit_unsupported_stop pc=0x{pc:x} mnemonic_id={mnemonic_id} ({m_name}) ins=\"{ins_text}\" bytes=[{hex}] rsp=0x{:x}",
         (*c).r[4]
     );
     (*c).rip = pc;
