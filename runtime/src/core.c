@@ -803,7 +803,8 @@ int w64_load(const char *gamedir)
         uint8_t *pp = calloc(1, 0x800);      /* RTL_USER_PROCESS_PARAMETERS */
         uint32_t ml = 0x800;
         memcpy(pp, &ml, 4); memcpy(pp + 4, &ml, 4);
-                static uint16_t img[] = u"C:\\Game\\Fears To Fathom.exe", cmd[] = u"\"C:\\Game\\Fears To Fathom.exe\" -force-d3d11 -screen-fullscreen 1 -popupwindow", cwd[] = u"C:\\Game\\";
+                        static uint16_t img[] = u"C:\\Game\\Fears To Fathom.exe", cmd[] = u"\"C:\\Game\\Fears To Fathom.exe\" -force-d3d11 -screen-fullscreen 1 -popupwindow", cwd[] = u"C:\\Game\\";
+        uint16_t l;
         uint64_t q;
         l = (uint16_t)(sizeof img - 2); memcpy(pp + 0x60, &l, 2); l += 2; memcpy(pp + 0x62, &l, 2); q = (uint64_t)(uintptr_t)img; memcpy(pp + 0x68, &q, 8);
         l = (uint16_t)(sizeof cmd - 2); memcpy(pp + 0x70, &l, 2); l += 2; memcpy(pp + 0x72, &l, 2); q = (uint64_t)(uintptr_t)cmd; memcpy(pp + 0x78, &q, 8);
