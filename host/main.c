@@ -109,6 +109,7 @@ int main(int argc, char **argv)
     /* The lifted code keeps every guest call as a host C frame: run it on a large stack. */
     pthread_attr_t at;
     pthread_attr_init(&at);
+    pthread_attr_setstacksize(&at, 16u * 1024u * 1024u);
     pthread_attr_setstacksize(&at, 512u << 20);
     pthread_create(&th, &at, game_thread, NULL);
     pthread_join(th, NULL);
